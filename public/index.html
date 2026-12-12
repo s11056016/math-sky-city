@@ -1,0 +1,4664 @@
+<!DOCTYPE html>
+<html lang="zh-Hant">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no" />
+  <title>算式浮空城：運算核心大冒險｜五大主題世界 3D 數學教學遊戲</title>
+  <!-- Tailwind CSS -->
+  <script src="https://cdn.tailwindcss.com"></script>
+  <!-- Three.js r128 -->
+  <script src="https://cdnjs.cloudflare.com/ajax/libs/three.js/r128/three.min.js"></script>
+  <!-- Google Fonts: Noto Sans TC -->
+  <link href="https://fonts.googleapis.com/css2?family=Noto+Sans+TC:wght@500;700;900&display=swap" rel="stylesheet" />
+  <style>
+    * {
+      box-sizing: border-box;
+      user-select: none;
+      -webkit-user-select: none;
+    }
+    input {
+      user-select: text;
+      -webkit-user-select: text;
+    }
+    html, body {
+      margin: 0;
+      padding: 0;
+      width: 100%;
+      height: 100%;
+      overflow: hidden;
+      font-family: 'Noto Sans TC', sans-serif;
+      background-color: #0f172a;
+      touch-action: none;
+    }
+    #canvas-container {
+      position: fixed;
+      inset: 0;
+      width: 100%;
+      height: 100%;
+      z-index: 1;
+    }
+    canvas {
+      display: block;
+      width: 100%;
+      height: 100%;
+    }
+    .glass-panel {
+      background: rgba(15, 23, 42, 0.8);
+      backdrop-filter: blur(12px);
+      -webkit-backdrop-filter: blur(12px);
+      border: 1px solid rgba(255, 255, 255, 0.18);
+    }
+    .glass-light {
+      background: rgba(255, 255, 255, 0.94);
+      backdrop-filter: blur(12px);
+      -webkit-backdrop-filter: blur(12px);
+      border: 2px solid rgba(255, 255, 255, 0.85);
+    }
+    @keyframes popIn {
+      0% { transform: scale(0.86); opacity: 0; }
+      70% { transform: scale(1.03); opacity: 1; }
+      100% { transform: scale(1); opacity: 1; }
+    }
+    .animate-pop {
+      animation: popIn 0.28s cubic-bezier(0.22, 1, 0.36, 1) forwards;
+    }
+    @keyframes shake {
+      0%, 100% { transform: translateX(0); }
+      20% { transform: translateX(-8px); }
+      40% { transform: translateX(8px); }
+      60% { transform: translateX(-5px); }
+      80% { transform: translateX(5px); }
+    }
+    .animate-shake {
+      animation: shake 0.35s ease-in-out;
+    }
+    .tool-btn {
+      transition: all 0.18s ease;
+    }
+    .tool-btn:active {
+      transform: scale(0.94);
+    }
+    .tool-active {
+      transform: translateY(-4px);
+      box-shadow: 0 10px 25px -5px rgba(56, 189, 248, 0.6);
+    }
+  </style>
+</head>
+<body>
+  <!-- 3D WebGL Canvas Container -->
+  <div id="canvas-container"></div>
+
+  <!-- Top HUD Bar -->
+  <header class="fixed top-0 left-0 right-0 z-20 p-2 sm:p-3.5 pointer-events-none">
+    <div class="max-w-6xl mx-auto flex flex-wrap items-center justify-between gap-2">
+      <!-- World & Stage Progress Pill -->
+      <div class="glass-panel text-white px-3 py-2 rounded-2xl shadow-lg pointer-events-auto flex items-center gap-2.5 sm:gap-3">
+        <button id="btn-open-levels" class="bg-gradient-to-r from-sky-400 to-cyan-300 hover:from-sky-300 hover:to-cyan-200 text-slate-950 font-black px-3 py-1.5 rounded-xl text-xs sm:text-sm transition flex items-center gap-1.5 shadow">
+          <span>🗺️ 關卡地圖</span>
+        </button>
+        <div>
+          <div class="flex flex-wrap items-center gap-1.5 sm:gap-2">
+            <span id="hud-world-tag" class="text-[11px] sm:text-xs text-amber-300 font-black tracking-wide">第一大關：純加減（彩虹空島）</span>
+            <span id="hud-stage-badge" class="bg-white/15 text-sky-200 text-[10px] sm:text-[11px] font-black px-2 py-0.5 rounded-full">第 1 / 5 題</span>
+            <span id="hud-player-badge" class="bg-indigo-500/40 border border-indigo-300/40 text-indigo-100 text-[10px] sm:text-[11px] font-black px-2 py-0.5 rounded-full">🧑‍🚀 小冒險家</span>
+          </div>
+          <div class="flex items-center gap-2 mt-0.5">
+            <div id="hud-level-title" class="text-sm sm:text-base font-black leading-tight">彩虹起點橋</div>
+            <!-- 5-Stage Progress Dots for Current World -->
+            <div id="hud-stage-dots" class="flex items-center gap-1 ml-1" title="本大關 5 題完成進度"></div>
+          </div>
+        </div>
+      </div>
+
+      <!-- Target Core Value Display -->
+      <div class="glass-light px-3.5 py-1.5 sm:px-4 sm:py-2 rounded-2xl shadow-xl pointer-events-auto flex items-center gap-2.5 border-amber-300">
+        <div class="w-8 h-8 rounded-xl bg-gradient-to-br from-amber-400 to-orange-500 flex items-center justify-center text-white font-black text-lg shadow">
+          💎
+        </div>
+        <div>
+          <div id="hud-target-label" class="text-[10px] sm:text-[11px] font-bold text-slate-500">運算核心狀態</div>
+          <div id="hud-target-value" class="text-base sm:text-xl font-black text-amber-600 leading-none">階段 1/2 順序確認</div>
+        </div>
+      </div>
+
+      <!-- Utility Controls -->
+      <div class="flex items-center gap-1.5 pointer-events-auto">
+        <button id="btn-reset-cam" title="重置 3D 視角" class="glass-panel hover:bg-slate-800 text-white p-2 sm:p-2.5 rounded-xl text-xs font-bold shadow transition">
+          🎥 視角
+        </button>
+        <button id="btn-sound" title="音效開關" class="glass-panel hover:bg-slate-800 text-white p-2 sm:p-2.5 rounded-xl text-xs font-bold shadow transition">
+          🔊
+        </button>
+        <button id="btn-help" title="操作與規則說明" class="glass-panel hover:bg-slate-800 text-amber-300 p-2 sm:p-2.5 rounded-xl text-xs font-bold shadow transition">
+          ❓ 規則
+        </button>
+      </div>
+    </div>
+
+    <!-- Mission Prompt & Live 2D Formula Strip -->
+    <div class="max-w-3xl mx-auto mt-2 flex flex-col items-center gap-1.5 pointer-events-none">
+      <div id="mission-banner" class="glass-panel text-slate-100 px-3.5 py-1.5 sm:px-4 sm:py-2 rounded-2xl text-xs sm:text-sm font-medium text-center shadow-lg border border-sky-400/30 pointer-events-auto">
+        <span class="text-amber-300 font-bold">任務提示：</span>
+        <span id="hud-mission-text">點擊發光的運算符號結晶發射光束！</span>
+      </div>
+
+      <!-- Synchronized 2D Formula Bar -->
+      <div class="glass-light px-4 py-1 sm:py-1.5 rounded-full shadow-md flex items-center gap-2 text-sm sm:text-lg font-black text-slate-800 pointer-events-auto">
+        <span class="text-xs font-bold text-slate-400">目前算式：</span>
+        <div id="hud-formula-preview" class="tracking-wider font-mono text-indigo-700">15 + 8 + 7</div>
+        <span class="text-slate-400">=</span>
+        <span class="text-amber-600" id="hud-formula-target">?</span>
+      </div>
+    </div>
+  </header>
+
+  <!-- Right Side Formula & Numerical Calculation Panel (Worlds 1-4 Two-Stage Workflow) -->
+  <aside id="side-calc-panel" class="fixed right-2.5 left-2.5 bottom-24 sm:left-auto sm:bottom-auto sm:right-4 sm:top-28 z-20 sm:w-80 pointer-events-none flex justify-end">
+    <div id="side-calc-inner" class="glass-light w-full rounded-3xl p-3.5 sm:p-4 shadow-2xl border-2 border-indigo-200 text-slate-800 pointer-events-auto transition-all">
+      <!-- Two-Stage Progress Indicator -->
+      <div class="flex items-center justify-between gap-1 text-[11px] font-black pb-2.5 border-b border-slate-200">
+        <span id="stage-pill-1" class="px-2.5 py-1 rounded-full bg-indigo-600 text-white shadow-sm">
+          ① 3D 確認順序
+        </span>
+        <span class="text-slate-400">➔</span>
+        <span id="stage-pill-2" class="px-2.5 py-1 rounded-full bg-slate-200 text-slate-500">
+          ② 輸入最終數值
+        </span>
+      </div>
+
+      <!-- Original Formula & Confirmed Step-by-Step Order Log -->
+      <div class="mt-2.5 bg-slate-50 border border-slate-200 rounded-2xl p-2.5">
+        <div class="flex items-center justify-between text-[11px] font-bold text-slate-500">
+          <span>📋 題目原始算式</span>
+          <span id="side-step-count" class="text-indigo-600 font-black">尚未鎖定步驟</span>
+        </div>
+        <div id="side-orig-formula" class="font-mono font-black text-sm sm:text-base text-slate-900 mt-0.5 tracking-wide">
+          15 + 8 + 7
+        </div>
+
+        <!-- Step-by-step order log -->
+        <div id="side-step-list" class="mt-2 pt-2 border-t border-slate-200/80 space-y-1 max-h-24 overflow-y-auto text-xs">
+          <div class="text-slate-400 text-[11px]">請先在左側 3D 場景點擊結晶，確認運算先後順序...</div>
+        </div>
+      </div>
+
+      <!-- Stage 2: Numerical Calculation Input & Mini Keypad -->
+      <div id="side-calc-box" class="mt-2.5">
+        <!-- Locked State Banner (Shown during Stage 1) -->
+        <div id="side-calc-locked" class="bg-amber-50 border border-amber-200 rounded-2xl p-2.5 text-center">
+          <div class="text-xs font-black text-amber-800">🔒 階段二尚未解鎖</div>
+          <p class="text-[11px] text-amber-700 mt-0.5 leading-snug">
+            先用 3D 光束與道具完成整條算式的運算順序確認，即可在此算出並填入最終答案！
+          </p>
+        </div>
+
+        <!-- Unlocked State Keypad (Shown during Stage 2) -->
+        <div id="side-calc-unlocked" class="hidden animate-pop">
+          <div class="bg-emerald-50 border-2 border-emerald-400 rounded-2xl p-2.5">
+            <div class="text-[11px] font-black text-emerald-800 flex items-center justify-between">
+              <span>🔓 順序已確認！請算出最終數值：</span>
+              <span class="text-[10px] bg-emerald-200/80 text-emerald-900 px-1.5 py-0.5 rounded-md">⌨️ 鍵盤可直打</span>
+            </div>
+            <label for="side-calc-input" class="mt-1.5 flex items-center gap-1.5 bg-white border-2 border-indigo-400 focus-within:border-amber-500 focus-within:ring-2 focus-within:ring-amber-300 rounded-xl px-3 py-1.5 shadow-inner cursor-text">
+              <span id="side-final-expr" class="font-mono font-black text-xs sm:text-sm text-indigo-700 truncate flex-1">
+                (15 + 8) + 7
+              </span>
+              <span class="font-black text-slate-400">=</span>
+              <input
+                id="side-calc-input"
+                type="text"
+                inputmode="numeric"
+                maxlength="6"
+                autocomplete="off"
+                placeholder="?"
+                aria-label="輸入最終計算數值"
+                class="font-mono font-black text-lg sm:text-xl text-amber-600 w-20 text-right bg-amber-50/70 focus:bg-amber-100/80 rounded-lg px-1.5 py-0.5 outline-none placeholder:text-amber-400"
+              />
+            </label>
+            <div class="text-[10px] text-emerald-700 mt-1 text-right font-bold">
+              可直接按電腦數字鍵輸入，按 <kbd class="px-1 py-0.2 bg-white border border-emerald-300 rounded text-[9px]">Enter</kbd> 送出
+            </div>
+          </div>
+
+          <!-- Compact 0-9 Mini Keypad -->
+          <div id="side-keypad-grid" class="grid grid-cols-4 gap-1.5 mt-2">
+            <button type="button" data-key="7" class="calc-key bg-white hover:bg-indigo-50 active:scale-95 border border-slate-300 rounded-xl py-2 font-black text-sm sm:text-base text-slate-800 shadow-sm">7</button>
+            <button type="button" data-key="8" class="calc-key bg-white hover:bg-indigo-50 active:scale-95 border border-slate-300 rounded-xl py-2 font-black text-sm sm:text-base text-slate-800 shadow-sm">8</button>
+            <button type="button" data-key="9" class="calc-key bg-white hover:bg-indigo-50 active:scale-95 border border-slate-300 rounded-xl py-2 font-black text-sm sm:text-base text-slate-800 shadow-sm">9</button>
+            <button type="button" data-key="back" class="calc-key bg-slate-200 hover:bg-slate-300 active:scale-95 rounded-xl py-2 font-black text-xs sm:text-sm text-slate-700 shadow-sm">⌫ 退格</button>
+
+            <button type="button" data-key="4" class="calc-key bg-white hover:bg-indigo-50 active:scale-95 border border-slate-300 rounded-xl py-2 font-black text-sm sm:text-base text-slate-800 shadow-sm">4</button>
+            <button type="button" data-key="5" class="calc-key bg-white hover:bg-indigo-50 active:scale-95 border border-slate-300 rounded-xl py-2 font-black text-sm sm:text-base text-slate-800 shadow-sm">5</button>
+            <button type="button" data-key="6" class="calc-key bg-white hover:bg-indigo-50 active:scale-95 border border-slate-300 rounded-xl py-2 font-black text-sm sm:text-base text-slate-800 shadow-sm">6</button>
+            <button type="button" data-key="clear" class="calc-key bg-rose-100 hover:bg-rose-200 active:scale-95 rounded-xl py-2 font-black text-xs sm:text-sm text-rose-700 shadow-sm">清除</button>
+
+            <button type="button" data-key="1" class="calc-key bg-white hover:bg-indigo-50 active:scale-95 border border-slate-300 rounded-xl py-2 font-black text-sm sm:text-base text-slate-800 shadow-sm">1</button>
+            <button type="button" data-key="2" class="calc-key bg-white hover:bg-indigo-50 active:scale-95 border border-slate-300 rounded-xl py-2 font-black text-sm sm:text-base text-slate-800 shadow-sm">2</button>
+            <button type="button" data-key="3" class="calc-key bg-white hover:bg-indigo-50 active:scale-95 border border-slate-300 rounded-xl py-2 font-black text-sm sm:text-base text-slate-800 shadow-sm">3</button>
+            <button type="button" data-key="0" class="calc-key bg-white hover:bg-indigo-50 active:scale-95 border border-slate-300 rounded-xl py-2 font-black text-sm sm:text-base text-slate-800 shadow-sm">0</button>
+          </div>
+
+          <button id="btn-submit-calc" type="button" class="mt-2 w-full bg-gradient-to-r from-emerald-500 to-teal-600 hover:from-emerald-400 hover:to-teal-500 active:scale-98 text-white font-black py-2.5 rounded-xl text-xs sm:text-sm shadow-lg transition flex items-center justify-center gap-1.5">
+            <span>🔓 送出答案並啟動能量橋</span>
+          </button>
+        </div>
+      </div>
+    </div>
+  </aside>
+
+  <!-- Pedagogical Misconception Feedback Banner -->
+  <div id="feedback-card" class="hidden fixed inset-x-0 bottom-28 sm:bottom-32 z-30 px-4 pointer-events-none flex justify-center">
+    <div id="feedback-inner" class="max-w-lg w-full rounded-3xl p-4 sm:p-5 shadow-2xl border-2 pointer-events-auto animate-pop bg-rose-950/95 border-rose-400 text-white">
+      <div class="flex items-start gap-3">
+        <div id="feedback-icon" class="text-3xl shrink-0">⚠️</div>
+        <div class="flex-1">
+          <div id="feedback-title" class="font-black text-base sm:text-lg text-amber-300">運算順序錯誤！</div>
+          <p id="feedback-body" class="text-xs sm:text-sm text-rose-100 mt-1 leading-relaxed">
+            說明文字
+          </p>
+        </div>
+        <button id="btn-close-feedback" class="bg-white/15 hover:bg-white/25 text-white text-xs font-bold px-3 py-1.5 rounded-xl shrink-0">
+          知道了
+        </button>
+      </div>
+    </div>
+  </div>
+
+  <!-- Bottom Action & Tools Bar -->
+  <footer class="fixed bottom-0 left-0 right-0 z-20 p-2.5 sm:p-3.5 pointer-events-none">
+    <div class="max-w-4xl mx-auto flex flex-col sm:flex-row items-center justify-between gap-2">
+      <!-- Special Math-Gravity Gun Tools -->
+      <div id="tools-container" class="glass-panel p-2 rounded-2xl shadow-2xl flex flex-wrap items-center justify-center gap-2 pointer-events-auto">
+        <!-- Tool buttons injected dynamically per stage -->
+      </div>
+
+      <!-- Undo & Reset Stage Buttons -->
+      <div class="flex items-center gap-2 pointer-events-auto">
+        <button id="btn-undo" class="glass-panel hover:bg-slate-800 disabled:opacity-40 text-white font-bold px-3.5 py-2.5 rounded-2xl text-xs sm:text-sm shadow-lg transition flex items-center gap-1.5">
+          <span>↩️ 上一步</span>
+        </button>
+        <button id="btn-reset-level" class="glass-panel hover:bg-slate-800 text-amber-300 font-bold px-3.5 py-2.5 rounded-2xl text-xs sm:text-sm shadow-lg transition flex items-center gap-1.5">
+          <span>🔄 重設本題</span>
+        </button>
+      </div>
+    </div>
+    <div class="text-center text-[11px] text-white/80 font-bold mt-1.5 drop-shadow hidden sm:block">
+      💡 操作提示：按住滑鼠左鍵（或單指）拖曳可旋轉 3D 場景視角 ｜ 滾輪縮放 ｜ 點擊結晶發射運算光束
+    </div>
+  </footer>
+
+  <!-- Step 0: Player Name Entry Modal (Initial Screen) -->
+  <div id="modal-login" class="fixed inset-0 z-50 bg-slate-950/85 backdrop-blur-md flex items-center justify-center p-4">
+    <div class="glass-light max-w-md w-full rounded-3xl p-6 sm:p-8 shadow-2xl text-slate-800 animate-pop text-center border-sky-200">
+      <div class="w-16 h-16 mx-auto mb-3 rounded-2xl bg-gradient-to-br from-sky-400 via-indigo-500 to-purple-600 flex items-center justify-center text-3xl text-white shadow-lg">
+        🧑‍🚀
+      </div>
+      <div class="inline-block bg-sky-100 text-sky-800 font-black text-xs px-3 py-1 rounded-full mb-2">
+        算式浮空城：運算核心大冒險
+      </div>
+      <h1 class="text-2xl sm:text-3xl font-black text-slate-900 tracking-tight">
+        冒險者報到站
+      </h1>
+      <p class="text-xs sm:text-sm text-slate-600 mt-2 leading-relaxed">
+        請輸入你的名字或暱稱，系統將為你建立專屬冒險檔案與「四維度學習診斷書」！
+      </p>
+
+      <form id="form-player-login" class="mt-5 text-left">
+        <label for="input-player-name" class="block text-xs font-black text-slate-700 mb-1.5">
+          ✏️ 冒險者名稱（最多 12 個字）：
+        </label>
+        <input
+          id="input-player-name"
+          type="text"
+          maxlength="12"
+          autocomplete="off"
+          placeholder="例如：五年甲班 王小明"
+          class="w-full px-4 py-3 rounded-2xl border-2 border-indigo-200 focus:border-indigo-500 focus:outline-none text-base font-black text-slate-900 bg-white shadow-inner placeholder:font-normal placeholder:text-slate-400"
+        />
+        <p id="login-error-msg" class="hidden text-xs font-bold text-rose-600 mt-1.5">
+          ⚠️ 請先輸入你的名字或點選下方快速暱稱再出發喔！
+        </p>
+
+        <!-- Quick preset nicknames -->
+        <div class="mt-3">
+          <span class="text-[11px] font-bold text-slate-500 block mb-1.5">快速點選暱稱：</span>
+          <div class="flex flex-wrap gap-1.5">
+            <button type="button" data-preset="算式勇者" class="preset-name-btn bg-slate-100 hover:bg-indigo-100 text-slate-700 hover:text-indigo-800 font-bold text-xs px-2.5 py-1 rounded-xl border border-slate-200 transition">算式勇者</button>
+            <button type="button" data-preset="數學探險家" class="preset-name-btn bg-slate-100 hover:bg-indigo-100 text-slate-700 hover:text-indigo-800 font-bold text-xs px-2.5 py-1 rounded-xl border border-slate-200 transition">數學探險家</button>
+            <button type="button" data-preset="光束小博士" class="preset-name-btn bg-slate-100 hover:bg-indigo-100 text-slate-700 hover:text-indigo-800 font-bold text-xs px-2.5 py-1 rounded-xl border border-slate-200 transition">光束小博士</button>
+            <button type="button" data-preset="星際解題王" class="preset-name-btn bg-slate-100 hover:bg-indigo-100 text-slate-700 hover:text-indigo-800 font-bold text-xs px-2.5 py-1 rounded-xl border border-slate-200 transition">星際解題王</button>
+          </div>
+        </div>
+
+        <button type="submit" class="mt-6 w-full bg-gradient-to-r from-sky-500 to-indigo-600 hover:from-sky-400 hover:to-indigo-500 text-white font-black py-3.5 px-6 rounded-2xl text-base sm:text-lg shadow-xl transition transform hover:-translate-y-0.5">
+          確認報到並繼續 ➔
+        </button>
+      </form>
+    </div>
+  </div>
+
+  <!-- Welcome / Start Modal -->
+  <div id="modal-welcome" class="hidden fixed inset-0 z-40 bg-slate-950/80 backdrop-blur-sm flex items-center justify-center p-4">
+    <div class="glass-light max-w-2xl w-full rounded-3xl p-6 sm:p-8 shadow-2xl text-slate-800 animate-pop max-h-[92vh] overflow-y-auto">
+      <div class="flex flex-wrap items-center justify-between gap-2 mb-2">
+        <div class="inline-block bg-indigo-100 text-indigo-700 font-black text-xs px-3 py-1 rounded-full">
+          國小四則運算規律 ｜ 五大主題世界 × 25 關 3D 冒險
+        </div>
+        <div id="welcome-player-greeting" class="inline-block bg-amber-100 text-amber-900 font-black text-xs px-3 py-1 rounded-full">
+          👋 歡迎冒險者！
+        </div>
+      </div>
+      <h1 class="text-2xl sm:text-3xl font-black text-slate-900 tracking-tight">
+        🏝️ 算式浮空城：運算核心大冒險
+      </h1>
+      <p class="text-xs sm:text-sm text-slate-600 mt-2.5 leading-relaxed">
+        操作<span class="font-bold text-indigo-600">「運算重力槍」</span>穿越五大奇幻 3D 世界！前四大關採用<span class="font-bold text-emerald-700">「雙階段挑戰」</span>：先在 3D 場景確認運算順序，再到右側算式面板算出最終答案；第五大關則挑戰終極 <span class="font-bold text-rose-600">24 點魔王關</span>！
+      </p>
+
+      <!-- 5 Worlds Roadmap Preview -->
+      <div class="grid grid-cols-1 sm:grid-cols-2 gap-2.5 mt-4 text-xs">
+        <div class="bg-sky-50 p-3 rounded-2xl border border-sky-200">
+          <div class="font-black text-sky-800 text-sm">🌈 第一大關：純加減（彩虹空島）</div>
+          <div class="text-slate-600 mt-0.5">掌握同級運算「由左而右」，避開湊整數誘餌。</div>
+        </div>
+        <div class="bg-cyan-50 p-3 rounded-2xl border border-cyan-200">
+          <div class="font-black text-cyan-800 text-sm">🐠 第二大關：先乘除後加減（奇幻海底）</div>
+          <div class="text-slate-600 mt-0.5">建立乘除優先權觀念與乘除同級由左而右。</div>
+        </div>
+        <div class="bg-orange-50 p-3 rounded-2xl border border-orange-200">
+          <div class="font-black text-orange-800 text-sm">🌋 第三大關：括號改順序（炙熱岩漿）</div>
+          <div class="text-slate-600 mt-0.5">運用括號力場罩、拆除多餘括號與去括號變號。</div>
+        </div>
+        <div class="bg-indigo-50 p-3 rounded-2xl border border-indigo-200">
+          <div class="font-black text-indigo-800 text-sm">🚀 第四大關：分配律湊整（浩瀚太空）</div>
+          <div class="text-slate-600 mt-0.5">利用雙管光束、拆數雷射與公因數磁鐵極速湊整！</div>
+        </div>
+        <div class="bg-amber-50 p-3 rounded-2xl border-2 border-amber-300 sm:col-span-2">
+          <div class="font-black text-amber-900 text-sm">👑 第五大關：魔王挑戰（終極秩序神殿｜24點遊戲）</div>
+          <div class="text-amber-800 mt-0.5">從 2 個數字起步、進階 3 個數字、最終挑戰 4 個數字（各用一次），自由組合四則運算與括號湊出 24！</div>
+        </div>
+      </div>
+
+      <div class="mt-6 flex flex-col sm:flex-row gap-3">
+        <button id="btn-start-game" class="flex-1 bg-gradient-to-r from-sky-500 to-indigo-600 hover:from-sky-400 hover:to-indigo-500 text-white font-black py-3.5 px-6 rounded-2xl text-base sm:text-lg shadow-xl transition transform hover:-translate-y-0.5">
+          🚀 進入第一大關：彩虹空島
+        </button>
+        <button id="btn-welcome-select" class="bg-slate-200 hover:bg-slate-300 text-slate-800 font-bold py-3.5 px-5 rounded-2xl text-sm transition">
+          🗺️ 查看五大關卡地圖（測試全解鎖）
+        </button>
+      </div>
+    </div>
+  </div>
+
+  <!-- 5-World Level Map Modal -->
+  <div id="modal-levels" class="hidden fixed inset-0 z-40 bg-slate-950/80 backdrop-blur-sm flex items-center justify-center p-3 sm:p-4">
+    <div class="glass-light max-w-3xl w-full rounded-3xl p-4 sm:p-6 shadow-2xl text-slate-800 max-h-[90vh] flex flex-col animate-pop">
+      <div class="flex items-center justify-between pb-3 border-b border-slate-200 gap-2">
+        <div>
+          <h2 class="text-xl sm:text-2xl font-black text-slate-900">🗺️ 五大主題世界關卡地圖</h2>
+          <p class="text-xs text-emerald-600 font-bold mt-0.5">🔓 測試模式已開啟：所有大關與 25 道小題皆已解除限制，可直接點擊任意關卡測試！</p>
+        </div>
+        <div class="flex items-center gap-2 shrink-0">
+          <button id="btn-map-diagnostics" class="bg-indigo-600 hover:bg-indigo-500 text-white font-black px-3 py-1.5 rounded-xl text-xs sm:text-sm shadow transition">
+            📊 查看學習診斷書
+          </button>
+          <button id="btn-close-levels" class="bg-slate-200 hover:bg-slate-300 text-slate-700 font-black w-9 h-9 rounded-full">✕</button>
+        </div>
+      </div>
+
+      <div id="world-list-container" class="space-y-4 overflow-y-auto py-4 pr-1">
+        <!-- Populated dynamically with the 5 Worlds and their 5 stages each -->
+      </div>
+    </div>
+  </div>
+
+  <!-- Help / Rules Modal -->
+  <div id="modal-help" class="hidden fixed inset-0 z-40 bg-slate-950/80 backdrop-blur-sm flex items-center justify-center p-4">
+    <div class="glass-light max-w-lg w-full rounded-3xl p-6 shadow-2xl text-slate-800 animate-pop max-h-[90vh] overflow-y-auto">
+      <div class="flex items-center justify-between pb-3 border-b border-slate-200">
+        <h2 class="text-xl font-black text-slate-900">📘 四則運算規律與道具指南</h2>
+        <button id="btn-close-help" class="bg-slate-200 hover:bg-slate-300 text-slate-700 font-black w-8 h-8 rounded-full">✕</button>
+      </div>
+      <ul class="space-y-2.5 text-xs sm:text-sm text-slate-700 mt-4 leading-relaxed">
+        <li><span class="font-black text-emerald-600">0. 雙階段破關流程（第一～四大關）：</span>
+          <br>• <strong>階段一（3D 確認順序）</strong>：先用道具與融合光束依正確順序鎖定算式結構。
+          <br>• <strong>階段二（計算最終數值）</strong>：順序確認後，右側計算面板會解鎖，請算出整題最終數值並輸入即可啟動能量橋！
+        </li>
+        <li><span class="font-black text-sky-600">1. 同級由左而右：</span>只有加減、或只有乘除時，必須從最左邊依序往右計算。</li>
+        <li><span class="font-black text-cyan-600">2. 先乘除、後加減：</span>不要被好算的整十加法誘惑，乘除法必須優先處理！</li>
+        <li><span class="font-black text-orange-600">3. 括號與去括號變號：</span>有括號先算括號內；若括號前面是減號（如 <code class="font-bold">50 − (20 + 5)</code>），用【🔄 去括號變號器】拆開時裡面的 <code class="font-bold">+</code> 會變成 <code class="font-bold">−</code>。</li>
+        <li><span class="font-black text-indigo-600">4. 分配律湊整神兵：</span>
+          <br>• 【⚡ 分配律雙管光束】：將 <code class="font-bold">6 × (10 + 4)</code> 展開為 <code class="font-bold">6 × 10 + 6 × 4</code>。
+          <br>• 【🪓 湊整拆數雷射】：將 <code class="font-bold">99</code> 拆成 <code class="font-bold">(100 − 1)</code> 方便速算。
+          <br>• 【🧲 公因數合併磁鐵】：分別點擊兩組乘法中相同的公因數方塊（例如兩個 <code class="font-bold">35</code>），將 <code class="font-bold">35 × 7 + 35 × 3</code> 合併為 <code class="font-bold">35 × (7 + 3)</code> 湊整！
+        </li>
+        <li><span class="font-black text-amber-600">5. 第五大關「24 點魔王挑戰」規則：</span>點擊左側島嶼漂浮的數字符文石（或下方數字卡，每個數字只能用一次），搭配 <code class="font-bold">+、−、×、÷</code> 與括號 <code class="font-bold">( )</code>，組出計算結果等於 <code class="font-bold">24</code> 的算式並按下【🔥 發射驗證】！</li>
+      </ul>
+      <button id="btn-help-ok" class="mt-5 w-full bg-indigo-600 hover:bg-indigo-500 text-white font-black py-3 rounded-2xl shadow">
+        返回遊戲
+      </button>
+    </div>
+  </div>
+
+  <!-- Stage Clear Modal -->
+  <div id="modal-victory" class="hidden fixed inset-0 z-40 bg-slate-950/80 backdrop-blur-sm flex items-center justify-center p-3 sm:p-4">
+    <div class="glass-light max-w-md w-full rounded-3xl p-5 sm:p-7 shadow-2xl text-center text-slate-800 animate-pop max-h-[90vh] overflow-y-auto">
+      <div id="victory-emoji" class="text-4xl sm:text-5xl mb-1.5">🏆</div>
+      <div id="victory-badge" class="text-xs font-black text-amber-600 tracking-wider uppercase">STAGE CLEAR</div>
+      <h2 id="victory-title" class="text-xl sm:text-2xl font-black text-slate-900 mt-1">橋樑修復完成！</h2>
+      <div id="victory-world-banner" class="hidden mt-2 bg-amber-100 border border-amber-300 text-amber-900 font-black text-xs sm:text-sm px-3 py-2 rounded-xl">
+        🎊 本大關 5 題全部過關！已解鎖下一個新世界！
+      </div>
+      <div class="bg-emerald-50 border border-emerald-200 rounded-2xl p-3 sm:p-3.5 text-left text-xs sm:text-sm text-emerald-900 leading-relaxed mt-3 whitespace-pre-line">
+        <div class="font-black text-emerald-700 mb-1">💡 本題攻克的數學重點：</div>
+        <p id="victory-lesson">說明內容</p>
+      </div>
+      <div class="mt-4 sm:mt-5 flex gap-3">
+        <button id="btn-victory-replay" type="button" class="flex-1 bg-slate-200 hover:bg-slate-300 text-slate-800 font-bold py-3 rounded-2xl text-sm cursor-pointer">
+          再玩一次
+        </button>
+        <button id="btn-victory-next" type="button" class="flex-[2] bg-gradient-to-r from-emerald-500 to-teal-600 hover:from-emerald-400 hover:to-teal-500 text-white font-black py-3 px-5 rounded-2xl text-sm sm:text-base shadow-lg cursor-pointer">
+          下一題 ➔ (空白鍵)
+        </button>
+      </div>
+    </div>
+  </div>
+
+  <!-- Final 4-Dimension Student Diagnostic Report Modal (Shown at the end of gameplay) -->
+  <div id="modal-diagnostics" class="hidden fixed inset-0 z-50 bg-slate-950/85 backdrop-blur-md flex items-center justify-center p-2.5 sm:p-4">
+    <div class="glass-light max-w-4xl w-full rounded-3xl p-4 sm:p-7 shadow-2xl text-slate-800 max-h-[92vh] flex flex-col animate-pop border-indigo-200">
+      <!-- Report Header -->
+      <div class="flex flex-wrap items-center justify-between gap-2 pb-3.5 border-b border-slate-200">
+        <div>
+          <div class="inline-flex items-center gap-1.5 bg-indigo-100 text-indigo-800 font-black text-[11px] px-2.5 py-0.5 rounded-full">
+            <span>🎓 國小四則運算規律</span>
+            <span>·</span>
+            <span id="diag-player-name-tag">🧑‍🚀 小冒險家</span>
+          </div>
+          <h2 class="text-xl sm:text-2xl font-black text-slate-900 mt-1">📊 學生端「四維度學習診斷書」</h2>
+        </div>
+        <div class="flex items-center gap-2">
+          <button id="btn-copy-diag" class="bg-emerald-600 hover:bg-emerald-500 text-white font-bold px-3 py-2 rounded-xl text-xs sm:text-sm shadow transition flex items-center gap-1">
+            <span>📋 複製摘要</span>
+          </button>
+          <button id="btn-close-diag" class="bg-slate-200 hover:bg-slate-300 text-slate-700 font-black w-9 h-9 rounded-full">✕</button>
+        </div>
+      </div>
+
+      <!-- Status Toast Notification inside Diagnostic Modal -->
+      <div id="diag-copy-toast" class="hidden mt-2 bg-emerald-100 border border-emerald-300 text-emerald-900 text-xs font-black px-3 py-2 rounded-xl text-center">
+        ✅ 已將完整學習診斷報告複製到剪貼簿！
+      </div>
+
+      <!-- Scrollable 4-Dimension Content -->
+      <div class="overflow-y-auto py-4 pr-1 space-y-5">
+        <!-- Overall Summary Strip -->
+        <div class="grid grid-cols-2 sm:grid-cols-4 gap-2.5">
+          <div class="bg-gradient-to-br from-indigo-50 to-sky-50 border border-indigo-200 rounded-2xl p-3 text-center">
+            <div class="text-[11px] font-bold text-slate-500">綜合學習稱號</div>
+            <div id="diag-rank-title" class="text-sm sm:text-base font-black text-indigo-700 mt-0.5">運算探險家</div>
+          </div>
+          <div class="bg-emerald-50 border border-emerald-200 rounded-2xl p-3 text-center">
+            <div class="text-[11px] font-bold text-slate-500">已通關題數</div>
+            <div id="diag-cleared-count" class="text-base sm:text-lg font-black text-emerald-700 mt-0.5">0 / 25 題</div>
+          </div>
+          <div class="bg-amber-50 border border-amber-200 rounded-2xl p-3 text-center">
+            <div class="text-[11px] font-bold text-slate-500">首次零失誤通關率</div>
+            <div id="diag-first-try-rate" class="text-base sm:text-lg font-black text-amber-700 mt-0.5">--%</div>
+          </div>
+          <div class="bg-rose-50 border border-rose-200 rounded-2xl p-3 text-center">
+            <div class="text-[11px] font-bold text-slate-500">累計迷思觸發次數</div>
+            <div id="diag-total-errors" class="text-base sm:text-lg font-black text-rose-700 mt-0.5">0 次</div>
+          </div>
+        </div>
+
+        <!-- Dimension 1 & Dimension 2 Side-by-Side Grid -->
+        <div class="grid grid-cols-1 lg:grid-cols-2 gap-4">
+          <!-- Dimension 1: 4-Axis Arithmetic Mastery Radar Chart -->
+          <div class="bg-white rounded-2xl border border-slate-200 p-4 shadow-sm flex flex-col justify-between">
+            <div>
+              <h3 class="font-black text-slate-900 text-sm sm:text-base flex items-center gap-1.5">
+                <span class="bg-indigo-600 text-white text-xs px-2 py-0.5 rounded-lg">維度一</span>
+                <span>四大運算核心能力雷達圖</span>
+              </h3>
+              <p class="text-[11px] text-slate-500 mt-0.5">依據各主題世界通關表現、迷思失誤率與回溯次數綜合評估</p>
+            </div>
+            <div id="diag-radar-container" class="my-2 flex items-center justify-center">
+              <!-- Inline SVG Radar Chart injected here -->
+            </div>
+            <div id="diag-dimension-badges" class="grid grid-cols-2 gap-2 text-xs">
+              <!-- 4 Mastery Level Badges injected here -->
+            </div>
+          </div>
+
+          <!-- Dimension 2: Stealth Misconception Auto-Attribution -->
+          <div class="bg-white rounded-2xl border border-slate-200 p-4 shadow-sm flex flex-col justify-between">
+            <div>
+              <h3 class="font-black text-slate-900 text-sm sm:text-base flex items-center gap-1.5">
+                <span class="bg-rose-600 text-white text-xs px-2 py-0.5 rounded-lg">維度二</span>
+                <span>迷思錯誤自動歸因統計</span>
+              </h3>
+              <p class="text-[11px] text-slate-500 mt-0.5">自動捕捉操作過程中的特定運算盲點（而非籠統計算錯誤）</p>
+            </div>
+            <div id="diag-misconception-list" class="space-y-2.5 my-3">
+              <!-- Misconception Bars injected here -->
+            </div>
+            <div class="text-[11px] text-slate-400 bg-slate-50 px-3 py-1.5 rounded-xl">
+              💡 系統在背景靜默記錄每一次順序錯置、湊整誘餌誤點、括號誤用與變號遺漏。
+            </div>
+          </div>
+        </div>
+
+        <!-- Dimension 3: Process & Cognitive Load Metrics -->
+        <div class="bg-white rounded-2xl border border-slate-200 p-4 shadow-sm">
+          <h3 class="font-black text-slate-900 text-sm sm:text-base flex items-center gap-1.5">
+            <span class="bg-sky-600 text-white text-xs px-2 py-0.5 rounded-lg">維度三</span>
+            <span>解題歷程與認知負荷指標</span>
+          </h3>
+          <div class="grid grid-cols-1 sm:grid-cols-3 gap-3 mt-3">
+            <div class="bg-slate-50 border border-slate-200 rounded-2xl p-3.5">
+              <div class="flex items-center justify-between">
+                <span class="text-xs font-black text-slate-700">⏱️ 首擊思考時間</span>
+                <span id="diag-latency-badge" class="text-[11px] font-black px-2 py-0.5 rounded-full bg-sky-100 text-sky-800">穩健思考型</span>
+              </div>
+              <div id="diag-latency-val" class="text-xl font-black text-slate-900 mt-1.5">-- 秒 / 題</div>
+              <p id="diag-latency-desc" class="text-[11px] text-slate-500 mt-1 leading-relaxed">
+                從題目出現到發射第一道光束的平均觀察時間。
+              </p>
+            </div>
+
+            <div class="bg-slate-50 border border-slate-200 rounded-2xl p-3.5">
+              <div class="flex items-center justify-between">
+                <span class="text-xs font-black text-slate-700">↩️ 回溯與重設率</span>
+                <span id="diag-undo-badge" class="text-[11px] font-black px-2 py-0.5 rounded-full bg-emerald-100 text-emerald-800">規劃精準</span>
+              </div>
+              <div id="diag-undo-val" class="text-xl font-black text-slate-900 mt-1.5">上一步 0 次 · 重設 0 次</div>
+              <p id="diag-undo-desc" class="text-[11px] text-slate-500 mt-1 leading-relaxed">
+                適度回溯代表自我監控修正；頻繁重設則需加強預先規劃。
+              </p>
+            </div>
+
+            <div class="bg-slate-50 border border-slate-200 rounded-2xl p-3.5">
+              <div class="flex items-center justify-between">
+                <span class="text-xs font-black text-slate-700">💡 鷹架提示依賴度</span>
+                <span id="diag-hint-badge" class="text-[11px] font-black px-2 py-0.5 rounded-full bg-amber-100 text-amber-800">獨立精熟</span>
+              </div>
+              <div id="diag-hint-val" class="text-xl font-black text-slate-900 mt-1.5">使用提示 0 次</div>
+              <p id="diag-hint-desc" class="text-[11px] text-slate-500 mt-1 leading-relaxed">
+                區分「完全獨立精熟」與「鷹架提示輔助下完成」。
+              </p>
+            </div>
+          </div>
+        </div>
+
+        <!-- Dimension 4: Personalized Misconception Prescription -->
+        <div class="bg-gradient-to-r from-amber-50 via-orange-50 to-rose-50 border-2 border-amber-300 rounded-2xl p-4 sm:p-5 shadow-sm">
+          <h3 class="font-black text-amber-950 text-sm sm:text-base flex items-center gap-1.5">
+            <span class="bg-amber-600 text-white text-xs px-2 py-0.5 rounded-lg">維度四</span>
+            <span>個人專屬迷思處方箋與學習建議</span>
+          </h3>
+          <div id="diag-prescription-body" class="mt-2.5 space-y-2 text-xs sm:text-sm text-slate-800 leading-relaxed">
+            <!-- Personalized advice injected dynamically -->
+          </div>
+        </div>
+      </div>
+
+      <!-- Footer Action Buttons -->
+      <div class="pt-3 border-t border-slate-200 flex flex-col sm:flex-row gap-2.5">
+        <button id="btn-diag-back-game" class="flex-1 bg-slate-200 hover:bg-slate-300 text-slate-800 font-bold py-3 rounded-2xl text-sm">
+          返回遊戲畫面
+        </button>
+        <button id="btn-diag-restart-all" class="flex-1 bg-gradient-to-r from-indigo-600 to-sky-600 hover:from-indigo-500 hover:to-sky-500 text-white font-black py-3 rounded-2xl text-sm shadow-lg">
+          🔄 清空紀錄並從第一大關重新挑戰
+        </button>
+      </div>
+    </div>
+  </div>
+
+  <script>
+    /**
+     * =========================================================================
+     * 0. GOOGLE APPS SCRIPT (GAS) SILENT AUTO-EXPORT CONFIGURATION
+     * =========================================================================
+     */
+    const GAS_WEB_APP_URL = 'https://script.google.com/macros/s/AKfycbwY2UKQK18BFHVjPmPtjuYJ5iaM1bHYCmxZeCFiJs3BbgRCyO7jVcxypQ_FBRdvkow/exec';
+
+    function formatDateTimeTW(dateObj) {
+      const pad = (n) => String(n).padStart(2, '0');
+      return `${dateObj.getFullYear()}-${pad(dateObj.getMonth() + 1)}-${pad(dateObj.getDate())} ` +
+             `${pad(dateObj.getHours())}:${pad(dateObj.getMinutes())}:${pad(dateObj.getSeconds())}`;
+    }
+
+    function formatDurationText(totalSeconds) {
+      const mins = Math.floor(totalSeconds / 60);
+      const secs = totalSeconds % 60;
+      return mins > 0 ? `${mins}分${secs}秒 (${totalSeconds}秒)` : `${secs}秒`;
+    }
+
+    /**
+     * =========================================================================
+     * 1. WEB AUDIO API SOUND SYNTHESIZER
+     * =========================================================================
+     */
+    class SoundEngine {
+      constructor() {
+        this.ctx = null;
+        this.muted = false;
+      }
+      init() {
+        if (!this.ctx) {
+          const AudioCtx = window.AudioContext || window.webkitAudioContext;
+          if (AudioCtx) this.ctx = new AudioCtx();
+        }
+        if (this.ctx && this.ctx.state === 'suspended') {
+          this.ctx.resume();
+        }
+      }
+      toggleMute() {
+        this.muted = !this.muted;
+        return this.muted;
+      }
+      playLaser() {
+        if (this.muted) return;
+        this.init();
+        if (!this.ctx) return;
+        const now = this.ctx.currentTime;
+        const osc = this.ctx.createOscillator();
+        const gain = this.ctx.createGain();
+        osc.type = 'sawtooth';
+        osc.frequency.setValueAtTime(880, now);
+        osc.frequency.exponentialRampToValueAtTime(220, now + 0.16);
+        gain.gain.setValueAtTime(0.16, now);
+        gain.gain.exponentialRampToValueAtTime(0.001, now + 0.17);
+        osc.connect(gain);
+        gain.connect(this.ctx.destination);
+        osc.start(now);
+        osc.stop(now + 0.18);
+      }
+      playFusion(stepIndex = 0) {
+        if (this.muted) return;
+        this.init();
+        if (!this.ctx) return;
+        const now = this.ctx.currentTime;
+        const baseFreq = 392 * Math.pow(1.12, stepIndex);
+        [baseFreq, baseFreq * 1.25, baseFreq * 1.5].forEach((freq, idx) => {
+          const osc = this.ctx.createOscillator();
+          const gain = this.ctx.createGain();
+          osc.type = 'triangle';
+          osc.frequency.setValueAtTime(freq, now + idx * 0.045);
+          gain.gain.setValueAtTime(0.15, now + idx * 0.045);
+          gain.gain.exponentialRampToValueAtTime(0.001, now + idx * 0.045 + 0.25);
+          osc.connect(gain);
+          gain.connect(this.ctx.destination);
+          osc.start(now + idx * 0.045);
+          osc.stop(now + idx * 0.045 + 0.26);
+        });
+      }
+      playMagic() {
+        if (this.muted) return;
+        this.init();
+        if (!this.ctx) return;
+        const now = this.ctx.currentTime;
+        [523.25, 659.25, 783.99, 1046.5].forEach((freq, i) => {
+          const osc = this.ctx.createOscillator();
+          const gain = this.ctx.createGain();
+          osc.type = 'sine';
+          osc.frequency.setValueAtTime(freq, now + i * 0.05);
+          gain.gain.setValueAtTime(0.14, now + i * 0.05);
+          gain.gain.exponentialRampToValueAtTime(0.001, now + i * 0.05 + 0.28);
+          osc.connect(gain);
+          gain.connect(this.ctx.destination);
+          osc.start(now + i * 0.05);
+          osc.stop(now + i * 0.05 + 0.3);
+        });
+      }
+      playError() {
+        if (this.muted) return;
+        this.init();
+        if (!this.ctx) return;
+        const now = this.ctx.currentTime;
+        const osc = this.ctx.createOscillator();
+        const gain = this.ctx.createGain();
+        osc.type = 'square';
+        osc.frequency.setValueAtTime(165, now);
+        osc.frequency.linearRampToValueAtTime(110, now + 0.28);
+        gain.gain.setValueAtTime(0.15, now);
+        gain.gain.exponentialRampToValueAtTime(0.001, now + 0.3);
+        osc.connect(gain);
+        gain.connect(this.ctx.destination);
+        osc.start(now);
+        osc.stop(now + 0.31);
+      }
+      playVictory() {
+        if (this.muted) return;
+        this.init();
+        if (!this.ctx) return;
+        const now = this.ctx.currentTime;
+        const notes = [523.25, 659.25, 783.99, 1046.5, 783.99, 1046.5];
+        const times = [0, 0.1, 0.2, 0.32, 0.46, 0.58];
+        notes.forEach((freq, i) => {
+          const osc = this.ctx.createOscillator();
+          const gain = this.ctx.createGain();
+          osc.type = 'triangle';
+          osc.frequency.setValueAtTime(freq, now + times[i]);
+          gain.gain.setValueAtTime(0.18, now + times[i]);
+          gain.gain.exponentialRampToValueAtTime(0.001, now + times[i] + 0.35);
+          osc.connect(gain);
+          gain.connect(this.ctx.destination);
+          osc.start(now + times[i]);
+          osc.stop(now + times[i] + 0.36);
+        });
+      }
+    }
+
+    const soundFX = new SoundEngine();
+
+    /**
+     * =========================================================================
+     * 2. FIVE THEMED WORLDS × 5 STAGES CURRICULUM DATA (25 STAGES TOTAL)
+     * =========================================================================
+     */
+    const WORLDS = [
+      {
+        id: 1,
+        theme: 'rainbow',
+        icon: '🌈',
+        name: '第一大關：純加減',
+        sceneName: '彩虹空島',
+        subtitle: '建立同級運算「由左而右」的直覺，不被湊整誘餌干擾',
+        badgeColor: 'bg-sky-100 text-sky-800',
+        stages: [
+          {
+            id: '1-1',
+            title: '彩虹起點橋',
+            target: 30,
+            mission: '歡迎來到彩虹空島！請從左到右依序射擊「+」結晶，讓數字融合成 30。',
+            tools: ['laser'],
+            defaultTool: 'laser',
+            tokens: [
+              { type: 'num', value: 15 },
+              { type: 'op', op: '+' },
+              { type: 'num', value: 8 },
+              { type: 'op', op: '+' },
+              { type: 'num', value: 7 }
+            ],
+            lesson: '連加算式由左而右依序計算：15 + 8 = 23，再加上 7 等於 30。'
+          },
+          {
+            id: '1-2',
+            title: '左右順序考驗',
+            target: 26,
+            mission: '算式裡只有減法和加法時，沒有「先加後減」！請先射擊最左邊的「−」結晶。',
+            tools: ['laser'],
+            defaultTool: 'laser',
+            tokens: [
+              { type: 'num', value: 30 },
+              { type: 'op', op: '-' },
+              { type: 'num', value: 12 },
+              { type: 'op', op: '+' },
+              { type: 'num', value: 8 }
+            ],
+            lesson: '加減法屬於同級運算，必須「由左而右」計算：30 − 12 = 18，再算 18 + 8 = 26（千萬不能先算 12 + 8）。'
+          },
+          {
+            id: '1-3',
+            title: '雲端連減階梯',
+            target: 20,
+            mission: '連續減法同樣要由左而右推進！先從 45 減去 15 吧。',
+            tools: ['laser'],
+            defaultTool: 'laser',
+            tokens: [
+              { type: 'num', value: 45 },
+              { type: 'op', op: '-' },
+              { type: 'num', value: 15 },
+              { type: 'op', op: '-' },
+              { type: 'num', value: 10 }
+            ],
+            lesson: '連減算式由左而右計算：45 − 15 = 30，再減 10 等於 20。'
+          },
+          {
+            id: '1-4',
+            title: '四連擊加減波',
+            target: 30,
+            mission: '四個數字的加減混合！請耐心地從最左邊開始一步一步消除。',
+            tools: ['laser'],
+            defaultTool: 'laser',
+            tokens: [
+              { type: 'num', value: 28 },
+              { type: 'op', op: '+' },
+              { type: 'num', value: 14 },
+              { type: 'op', op: '-' },
+              { type: 'num', value: 18 },
+              { type: 'op', op: '+' },
+              { type: 'num', value: 6 }
+            ],
+            lesson: '長串純加減算式只要堅持「由左而右」：28 + 14 = 42 → 42 − 18 = 24 → 24 + 6 = 30，就能穩穩過關！'
+          },
+          {
+            id: '1-5',
+            title: '彩虹守衛誘餌戰',
+            target: 40,
+            mission: '【小魔王】小心發金光的「25 + 15」誘餌！忍住誘惑，嚴格從最左邊的減法開始算！',
+            tools: ['laser'],
+            defaultTool: 'laser',
+            tokens: [
+              { type: 'num', value: 60 },
+              { type: 'op', op: '-' },
+              { type: 'num', value: 25, decoy: true },
+              { type: 'op', op: '+', decoy: true },
+              { type: 'num', value: 15, decoy: true },
+              { type: 'op', op: '-' },
+              { type: 'num', value: 10 }
+            ],
+            lesson: '即使中間的 25 + 15 = 40 看起來很好算，因為沒有括號，仍然必須由左而右計算：60 − 25 = 35 → 35 + 15 = 50 → 50 − 10 = 40！'
+          }
+        ]
+      },
+      {
+        id: 2,
+        theme: 'ocean',
+        icon: '🐠',
+        name: '第二大關：先乘除後加減',
+        sceneName: '奇幻海底世界',
+        subtitle: '潛入深海珊瑚王國，掌握「先乘除、後加減」與同級乘除由左而右',
+        badgeColor: 'bg-cyan-100 text-cyan-800',
+        stages: [
+          {
+            id: '2-1',
+            title: '珊瑚礁初試',
+            target: 30,
+            mission: '歡迎來到海底世界！同時有加法和乘法時，必須「先乘除、後加減」，先射擊 × 結晶！',
+            tools: ['laser'],
+            defaultTool: 'laser',
+            tokens: [
+              { type: 'num', value: 10 },
+              { type: 'op', op: '+' },
+              { type: 'num', value: 4 },
+              { type: 'op', op: '×' },
+              { type: 'num', value: 5 }
+            ],
+            lesson: '四則運算基本規則「先乘除、後加減」：先算 4 × 5 = 20，再算 10 + 20 = 30。'
+          },
+          {
+            id: '2-2',
+            title: '黃金河豚誘餌',
+            target: 52,
+            mission: '發金光的「12 + 8 = 20」是深海誘餌！後面有乘法，千萬不能先加喔！',
+            tools: ['laser'],
+            defaultTool: 'laser',
+            tokens: [
+              { type: 'num', value: 12, decoy: true },
+              { type: 'op', op: '+', decoy: true },
+              { type: 'num', value: 8, decoy: true },
+              { type: 'op', op: '×' },
+              { type: 'num', value: 5 }
+            ],
+            lesson: '看到 12 + 8 × 5 時，不要被 12 + 8 = 20 誘惑，必須先算 8 × 5 = 40，再加上 12 得到 52！'
+          },
+          {
+            id: '2-3',
+            title: '海流方向橋',
+            target: 18,
+            mission: '只有除法和乘法時，沒有「先乘後除」！請順著海流「由左而右」先算 24 ÷ 4。',
+            tools: ['laser'],
+            defaultTool: 'laser',
+            tokens: [
+              { type: 'num', value: 24 },
+              { type: 'op', op: '÷' },
+              { type: 'num', value: 4 },
+              { type: 'op', op: '×' },
+              { type: 'num', value: 3 }
+            ],
+            lesson: '乘除法屬於同級運算，必須「由左而右」依序計算：24 ÷ 4 = 6，再算 6 × 3 = 18（誤算 4 × 3 會得到錯誤的 2）。'
+          },
+          {
+            id: '2-4',
+            title: '深海遺跡解鎖',
+            target: 37,
+            mission: '減法、除法、加法同時出現！先找出唯一的「除法」消除，剩下的加減再由左而右。',
+            tools: ['laser'],
+            defaultTool: 'laser',
+            tokens: [
+              { type: 'num', value: 36 },
+              { type: 'op', op: '-' },
+              { type: 'num', value: 24 },
+              { type: 'op', op: '÷' },
+              { type: 'num', value: 6 },
+              { type: 'op', op: '+' },
+              { type: 'num', value: 5 }
+            ],
+            lesson: '先算除法 24 ÷ 6 = 4，算式變成 36 − 4 + 5 後，再由左而右計算 32 + 5 = 37。'
+          },
+          {
+            id: '2-5',
+            title: '深海巨鯨魔王',
+            target: 85,
+            mission: '【小魔王】雙重陷阱！避開「75 + 25」誘餌，並且對後方的「÷」和「×」遵守由左而右！',
+            tools: ['laser'],
+            defaultTool: 'laser',
+            tokens: [
+              { type: 'num', value: 75, decoy: true },
+              { type: 'op', op: '+', decoy: true },
+              { type: 'num', value: 25, decoy: true },
+              { type: 'op', op: '÷' },
+              { type: 'num', value: 5 },
+              { type: 'op', op: '×' },
+              { type: 'num', value: 2 }
+            ],
+            lesson: '先處理右邊的乘除部分（由左而右）：25 ÷ 5 = 5 → 5 × 2 = 10，最後再算 75 + 10 = 85！'
+          }
+        ]
+      },
+      {
+        id: 3,
+        theme: 'lava',
+        icon: '🌋',
+        name: '第三大關：括號改順序',
+        sceneName: '炙熱岩漿地獄',
+        subtitle: '駕馭括號力場罩改變優先順序、拆除多餘括號與去括號變號',
+        badgeColor: 'bg-orange-100 text-orange-800',
+        stages: [
+          {
+            id: '3-1',
+            title: '熔岩力場護盾',
+            target: 60,
+            mission: '進入岩漿地獄！青色「括號力場罩」擁有最高優先權，必須先射擊括號裡面的「+」！',
+            tools: ['laser'],
+            defaultTool: 'laser',
+            tokens: [
+              {
+                type: 'group',
+                essential: true,
+                shieldType: 'normal',
+                items: [
+                  { type: 'num', value: 12 },
+                  { type: 'op', op: '+' },
+                  { type: 'num', value: 8 }
+                ]
+              },
+              { type: 'op', op: '×' },
+              { type: 'num', value: 3 }
+            ],
+            lesson: '有括號時「括號內先算」：(12 + 8) = 20，再乘以 3 得到 60。'
+          },
+          {
+            id: '3-2',
+            title: '鍛造括號護罩',
+            target: 60,
+            mission: '情境題：每盒 20 顆火球，用掉 5 顆後買 4 盒共有幾顆？請用【🛡️ 括號力場罩】框住「20 − 5」！',
+            tools: ['dome', 'laser'],
+            defaultTool: 'dome',
+            domeQuota: 1,
+            tokens: [
+              { type: 'num', value: 20 },
+              { type: 'op', op: '-' },
+              { type: 'num', value: 5 },
+              { type: 'op', op: '×' },
+              { type: 'num', value: 4 }
+            ],
+            lesson: '在併式時，若需要先算加減法、再算乘除法，就必須加上括號 (20 − 5) × 4 來改變運算優先權！'
+          },
+          {
+            id: '3-3',
+            title: '拆除多餘括號',
+            target: 36,
+            mission: '場上有一個多餘的括號！先點下方【✂️ 拆除多餘括號】移除不需要的力場罩，再完成計算。',
+            tools: ['undome', 'laser'],
+            defaultTool: 'undome',
+            requireCleanDomes: true,
+            tokens: [
+              {
+                type: 'group',
+                essential: false,
+                shieldType: 'normal',
+                items: [
+                  { type: 'num', value: 3 },
+                  { type: 'op', op: '×' },
+                  { type: 'num', value: 4 }
+                ]
+              },
+              { type: 'op', op: '+' },
+              {
+                type: 'group',
+                essential: true,
+                shieldType: 'normal',
+                items: [
+                  { type: 'num', value: 10 },
+                  { type: 'op', op: '-' },
+                  { type: 'num', value: 2 }
+                ]
+              },
+              { type: 'op', op: '×' },
+              { type: 'num', value: 3 }
+            ],
+            lesson: '(3 × 4) 本來就會先算乘法，加上括號是多餘的；而 (10 − 2) 後面接著 × 3，必須保留括號才能先算減法！'
+          },
+          {
+            id: '3-4',
+            title: '雙火山口連線',
+            target: 3,
+            mission: '兩個括號力場同時出現！先把兩個括號裡面的算式各自算完，最後再相除。',
+            tools: ['laser'],
+            defaultTool: 'laser',
+            tokens: [
+              {
+                type: 'group',
+                essential: true,
+                shieldType: 'normal',
+                items: [
+                  { type: 'num', value: 30 },
+                  { type: 'op', op: '-' },
+                  { type: 'num', value: 12 }
+                ]
+              },
+              { type: 'op', op: '÷' },
+              {
+                type: 'group',
+                essential: true,
+                shieldType: 'normal',
+                items: [
+                  { type: 'num', value: 2 },
+                  { type: 'op', op: '+' },
+                  { type: 'num', value: 4 }
+                ]
+              }
+            ],
+            lesson: '先分別算出兩個括號內的結果：(30 − 12) = 18，(2 + 4) = 6，最後計算 18 ÷ 6 = 3。'
+          },
+          {
+            id: '3-5',
+            title: '炎魔變號大門',
+            target: 25,
+            mission: '【小魔王】括號前面是減號！請用【🔄 去括號變號器】點擊 (20 + 5) 力場，觀察裡面的「+」號翻轉！',
+            tools: ['flip', 'laser'],
+            defaultTool: 'flip',
+            tokens: [
+              { type: 'num', value: 50 },
+              { type: 'op', op: '-' },
+              {
+                type: 'group',
+                essential: true,
+                shieldType: 'mirror',
+                items: [
+                  { type: 'num', value: 20 },
+                  { type: 'op', op: '+' },
+                  { type: 'num', value: 5 }
+                ]
+              }
+            ],
+            lesson: '連減性質與去括號規則：50 − (20 + 5) 代表從 50 裡面先扣掉 20、再扣掉 5，拆開括號後會變號為 50 − 20 − 5 = 25！'
+          }
+        ]
+      },
+      {
+        id: 4,
+        theme: 'space',
+        icon: '🚀',
+        name: '第四大關：分配律湊整',
+        sceneName: '浩瀚外太空',
+        subtitle: '飛向宇宙星海，運用分配律展開、公因數合併與拆數湊整速算',
+        badgeColor: 'bg-indigo-100 text-indigo-800',
+        stages: [
+          {
+            id: '4-1',
+            title: '星際雙管光束',
+            target: 84,
+            mission: '歡迎來到外太空！雙子護盾鎖住了 (10 + 4)，請用【⚡ 分配律雙管光束】點擊「×」展開算式！',
+            tools: ['distribute', 'laser'],
+            defaultTool: 'distribute',
+            tokens: [
+              { type: 'num', value: 6 },
+              { type: 'op', op: '×' },
+              {
+                type: 'group',
+                essential: true,
+                shieldType: 'twin',
+                items: [
+                  { type: 'num', value: 10 },
+                  { type: 'op', op: '+' },
+                  { type: 'num', value: 4 }
+                ]
+              }
+            ],
+            lesson: '乘法對加法的分配律：6 × (10 + 4) = 6 × 10 + 6 × 4 = 60 + 24 = 84，括號外的乘數要公平地乘以括號內的每個數！'
+          },
+          {
+            id: '4-2',
+            title: '隕石減法分配',
+            target: 85,
+            mission: '減法同樣適用分配律！請用【⚡ 分配律雙管光束】點擊「×」，讓 5 同時乘以 20 和 3。',
+            tools: ['distribute', 'laser'],
+            defaultTool: 'distribute',
+            tokens: [
+              { type: 'num', value: 5 },
+              { type: 'op', op: '×' },
+              {
+                type: 'group',
+                essential: true,
+                shieldType: 'twin',
+                items: [
+                  { type: 'num', value: 20 },
+                  { type: 'op', op: '-' },
+                  { type: 'num', value: 3 }
+                ]
+              }
+            ],
+            lesson: '乘法對減法的分配律：5 × (20 − 3) = 5 × 20 − 5 × 3 = 100 − 15 = 85！'
+          },
+          {
+            id: '4-3',
+            title: '公因數合併磁鐵',
+            target: 350,
+            mission: '兩組乘法都有「35」！使用【🧲 公因數合併磁鐵】分別點擊兩個「35」數字方塊，將它們磁力合併湊整！',
+            tools: ['factor', 'laser'],
+            defaultTool: 'factor',
+            tokens: [
+              { type: 'num', value: 35 },
+              { type: 'op', op: '×' },
+              { type: 'num', value: 7 },
+              { type: 'op', op: '+' },
+              { type: 'num', value: 35 },
+              { type: 'op', op: '×' },
+              { type: 'num', value: 3 }
+            ],
+            lesson: '逆向運用分配律（提出公因數）：35 × 7 + 35 × 3 = 35 × (7 + 3) = 35 × 10 = 350，湊成整十超好算！'
+          },
+          {
+            id: '4-4',
+            title: '拆數湊整速算',
+            target: 594,
+            mission: '直接算 99 × 6 太慢了！用【🪓 湊整拆數雷射】點擊「99」拆成 (100 − 1)，再用分配律展開！',
+            tools: ['split', 'distribute', 'laser'],
+            defaultTool: 'split',
+            tokens: [
+              { type: 'num', value: 99, splitTo: [100, '-', 1] },
+              { type: 'op', op: '×' },
+              { type: 'num', value: 6 }
+            ],
+            lesson: '湊整拆數技巧：把接近整百的 99 拆成 (100 − 1)，算式變成 (100 − 1) × 6 = 600 − 6 = 594！'
+          },
+          {
+            id: '4-5',
+            title: '星際總部終極湊整',
+            target: 800,
+            mission: '【小魔王】兩邊都有「8」！使用【🧲 公因數合併磁鐵】分別點擊兩個「8」數字方塊，把 102 和 2 合併湊整！',
+            tools: ['factor', 'laser'],
+            defaultTool: 'factor',
+            tokens: [
+              { type: 'num', value: 102 },
+              { type: 'op', op: '×' },
+              { type: 'num', value: 8 },
+              { type: 'op', op: '-' },
+              { type: 'num', value: 2 },
+              { type: 'op', op: '×' },
+              { type: 'num', value: 8 }
+            ],
+            lesson: '恭喜通關前四大世界！102 × 8 − 2 × 8 = (102 − 2) × 8 = 100 × 8 = 800，接下來準備迎接終極 24 點魔王挑戰吧！'
+          }
+        ]
+      },
+      {
+        id: 5,
+        theme: 'boss',
+        icon: '👑',
+        name: '第五大關：魔王挑戰',
+        sceneName: '終極秩序神殿',
+        subtitle: '循序漸進 24 點對決！從 2 個數字暖身、3 個數字進階到 4 個數字終極挑戰',
+        badgeColor: 'bg-amber-100 text-amber-900',
+        stages: [
+          {
+            id: '5-1',
+            mode: '24point',
+            title: '神殿守門人：雙數熱身（2個數字）',
+            target: 24,
+            numbers: [3, 8],
+            mission: '【24點入門｜2個數字】點擊左側島嶼漂浮的「3」與「8」（或下方數字卡）搭配運算符號湊出 24！',
+            hint: '先選一個數字，再點「×」乘號，最後放入另一個數字（3 × 8 = 24），按下「🔥 發射驗證」！',
+            sampleSolution: '3 × 8 = 24（或 8 × 3 = 24）',
+            lesson: '24 點入門第一步：熟悉乘法口訣中的「三八二十四」（3 × 8 = 24），後續關卡只要想辦法湊出 3 和 8 就能輕鬆破關！'
+          },
+          {
+            id: '5-2',
+            mode: '24point',
+            title: '三連星陣列（3個數字）',
+            target: 24,
+            numbers: [2, 3, 4],
+            mission: '【24點進階｜3個數字】將左側島嶼上的 2、3、4 全部用上（各用一次），組合出等於 24 的算式！',
+            hint: '把 2、3、4 全部用乘法連起來算算看（2 × 3 × 4）等於多少呢？',
+            sampleSolution: '2 × 3 × 4 = 24',
+            lesson: '三個數字連乘技巧：2 × 3 = 6，再算 6 × 4 = 24！自由調整三個數字的順序結果也相同（乘法交換律與結合律）。'
+          },
+          {
+            id: '5-3',
+            mode: '24point',
+            title: '括號變身術（3個數字）',
+            target: 24,
+            numbers: [4, 7, 8],
+            mission: '【24點進階｜3個數字】場上有現成的「8」！用剩下的 7 和 4 搭配括號「( )」製造出 3 吧！',
+            hint: '先放左括號「(」，輸入 7 − 4 後放右括號「)」，最後再乘以 8 試試看！',
+            sampleSolution: '(7 − 4) × 8 = 24（或 8 × (7 − 4) = 24）',
+            lesson: '當題目有 3 個數字且包含「8」時，善用括號讓另外兩數相減湊出 3：(7 − 4) × 8 = 3 × 8 = 24！'
+          },
+          {
+            id: '5-4',
+            mode: '24point',
+            title: '四方聖殿共振（4個數字）',
+            target: 24,
+            numbers: [2, 3, 4, 6],
+            mission: '【24點正式挑戰｜4個數字】將左側島嶼上的 2、3、4、6 全部用上（各用一次），自由組合湊出 24！',
+            hint: '試試看用「12 + 12 = 24」的策略：讓 2 × 6 加上 3 × 4，或是用 (6 − 3) × 2 × 4！',
+            sampleSolution: '2 × 6 + 3 × 4 = 24（或 (6 − 3) × 2 × 4 = 24）',
+            lesson: '四個數字的 24 點經典拆解法：把目標拆成「12 + 12」，利用先乘除後加減寫出 2 × 6 + 3 × 4 = 24！'
+          },
+          {
+            id: '5-5',
+            mode: '24point',
+            title: '終極算式大魔王（4個數字）',
+            target: 24,
+            numbers: [4, 5, 7, 9],
+            mission: '【最終大魔王｜4個數字】自由調整 4、5、7、9 的擺放順序，搭配加減乘除與括號湊出 24！',
+            hint: '試試看先用 4 × 9 = 36 再連減 5 和 7，或是用 (7 − 4) × 5 湊出 15 再加上 9！',
+            sampleSolution: '(7 − 4) × 5 + 9 = 24（或 4 × 9 − 5 − 7 = 24）',
+            lesson: '恭喜擊敗終極大魔王，全破五大世界 25 道關卡！你已經能自由調度數字順序、運算優先權與括號結構，成為真正的國小數學運算大師！'
+          }
+        ]
+      }
+    ];
+
+    /**
+     * =========================================================================
+     * 3. GAME STATE, SESSION TRACKER & THREE.JS SCENE GLOBALS
+     * =========================================================================
+     */
+    let scene, camera, renderer, raycaster, mouse;
+    let hemiLight, dirLight;
+    let clock = new THREE.Clock();
+
+    let camState = {
+      azimuth: 0,
+      elevation: 0.4,
+      distance: 15.5,
+      target: new THREE.Vector3(0, 1.2, 0),
+      isDragging: false,
+      startX: 0,
+      startY: 0,
+      prevX: 0,
+      prevY: 0,
+      dragMoved: false
+    };
+
+    let sessionTracker = {
+      userid: '小冒險家',
+      startTimeMs: null,
+      startTimeFormatted: '',
+      hasUploaded: false
+    };
+
+    let gameState = {
+      worldIndex: 0,
+      stageIndex: 0,
+      currentTheme: null,
+      completedStages: new Set(),
+      tokens: [],
+      stepLogs: [],
+      calcStageActive: false,
+      calcInput: '',
+      builderTokens: [],
+      usedNumberIndices: new Set(),
+      history: [],
+      activeTool: 'laser',
+      factorSelectedIdx: null,
+      domesRemaining: 0,
+      isAnimating: false,
+      isVictory: false
+    };
+
+    /**
+     * =========================================================================
+     * 3B. STEALTH LEARNING DIAGNOSTICS & COGNITIVE LOAD TRACKER
+     * =========================================================================
+     */
+    const MISCONCEPTION_CATALOG = {
+      SAME_TIER_ORDER: {
+        code: 'SAME_TIER_ORDER',
+        name: '同級順序錯置',
+        desc: '誤以為乘法永遠優先於除法、加法永遠優先於減法，未遵守同級「由左而右」。',
+        prescription: '當算式中只有「+ 和 −」或只有「× 和 ÷」時，它們屬於同一等級！請養成從算式「最左邊」開始依序往右消除的習慣（例如 24 ÷ 4 × 2 必須先算 24 ÷ 4 = 6，再乘以 2）。'
+      },
+      DECOY_INTERFERENCE: {
+        code: 'DECOY_INTERFERENCE',
+        name: '湊整直覺干擾',
+        desc: '被好算的整十數誘惑（如 12 + 8 或 25 + 15），忽略「先乘除後加減」或順序規則。',
+        prescription: '遇到像「12 + 8 × 5」這類前面剛好能湊成整十的題目時，千萬別急著先加！動手前先掃描整條算式有沒有「×」或「÷」，優先處理乘除法才能避開陷阱。'
+      },
+      PAREN_PRIORITY: {
+        code: 'PAREN_PRIORITY',
+        name: '括號優先權模糊',
+        desc: '未先處理括號內算式、未拆除多餘括號，或無法判斷何時需要加上括號。',
+        prescription: '「( ) 括號」擁有最高優先權，必須先把括號裡面算完才能算外面；但若括號裡本來就是優先計算的乘法（如 (3 × 4) + 5），括號就是多餘的可以拆除喔！'
+      },
+      SIGN_FLIP_OMISSION: {
+        code: 'SIGN_FLIP_OMISSION',
+        name: '去括號變號遺漏',
+        desc: '括號前面是減號時（如 50 − (20 + 5)），拆開括號忘記將內部的加減號反向變換。',
+        prescription: '記住口訣：「括號前面是減號，拆開括號要變號！」例如 50 − (20 + 5) 代表從 50 連續扣掉 20 和 5，去括號後會變成 50 − 20 − 5 = 25。'
+      },
+      STRUCTURE_STRATEGY: {
+        code: 'STRUCTURE_STRATEGY',
+        name: '結構拆解策略不足',
+        desc: '尚未熟練分配律雙管展開、提出公因數合併、拆數湊整或 24 點目標因數組合。',
+        prescription: '面對大數字或 24 點挑戰時，先觀察數字結構：看到兩邊有相同乘數（如 35 × 7 + 35 × 3）可用磁鐵提出公因數湊整；做 24 點時則可先鎖定「3 × 8」或「4 × 6」的目標因數來拆解！'
+      },
+      CALC_EXECUTION: {
+        code: 'CALC_EXECUTION',
+        name: '數值心算粗心',
+        desc: '運算順序與結構完全正確，但在最後填入數值答案時發生加減乘除失誤。',
+        prescription: '你的運算順序觀念已經很穩固囉！在計算最終數值時，建議依照右側列出的「已確認步驟」一步步分段算出（例如先算出括號內或乘法部分），再做最後加減，就能大幅減少粗心！'
+      }
+    };
+
+    const diagnosticsState = {
+      misconceptionCounts: {
+        SAME_TIER_ORDER: 0,
+        DECOY_INTERFERENCE: 0,
+        PAREN_PRIORITY: 0,
+        SIGN_FLIP_OMISSION: 0,
+        STRUCTURE_STRATEGY: 0,
+        CALC_EXECUTION: 0
+      },
+      errorLogs: [],
+      stageRecords: {},
+      currentStageTimer: {
+        key: null,
+        startTime: 0,
+        firstActionCaptured: false,
+        hadErrorThisRun: false
+      },
+      totalUndos: 0,
+      totalResets: 0,
+      totalHints: 0
+    };
+
+    function resetAllDiagnostics() {
+      Object.keys(diagnosticsState.misconceptionCounts).forEach(k => {
+        diagnosticsState.misconceptionCounts[k] = 0;
+      });
+      diagnosticsState.errorLogs = [];
+      diagnosticsState.stageRecords = {};
+      diagnosticsState.totalUndos = 0;
+      diagnosticsState.totalResets = 0;
+      diagnosticsState.totalHints = 0;
+    }
+
+    function ensureStageRecord(wIdx, sIdx) {
+      const key = `${wIdx}-${sIdx}`;
+      if (!diagnosticsState.stageRecords[key]) {
+        diagnosticsState.stageRecords[key] = {
+          attempts: 0,
+          errors: 0,
+          undos: 0,
+          resets: 0,
+          hints: 0,
+          firstLatencies: [],
+          solveDurations: [],
+          clearedCleanly: false
+        };
+      }
+      return diagnosticsState.stageRecords[key];
+    }
+
+    function startStageDiagnosticTimer(wIdx, sIdx) {
+      const rec = ensureStageRecord(wIdx, sIdx);
+      rec.attempts += 1;
+      diagnosticsState.currentStageTimer = {
+        key: `${wIdx}-${sIdx}`,
+        startTime: performance.now(),
+        firstActionCaptured: false,
+        hadErrorThisRun: false
+      };
+    }
+
+    function recordFirstAction() {
+      const timer = diagnosticsState.currentStageTimer;
+      if (!timer.key || timer.firstActionCaptured) return;
+      timer.firstActionCaptured = true;
+      const elapsedSec = Math.max(0.2, Math.min(120, (performance.now() - timer.startTime) / 1000));
+      const rec = diagnosticsState.stageRecords[timer.key];
+      if (rec) {
+        rec.firstLatencies.push(elapsedSec);
+      }
+    }
+
+    function recordMisconception(code, detail = '') {
+      recordFirstAction();
+      if (!diagnosticsState.misconceptionCounts.hasOwnProperty(code)) return;
+      diagnosticsState.misconceptionCounts[code] += 1;
+      diagnosticsState.currentStageTimer.hadErrorThisRun = true;
+
+      const stage = getCurrentStage();
+      const rec = ensureStageRecord(gameState.worldIndex, gameState.stageIndex);
+      rec.errors += 1;
+
+      diagnosticsState.errorLogs.push({
+        stageId: stage.id,
+        stageTitle: stage.title,
+        worldIndex: gameState.worldIndex,
+        code,
+        detail
+      });
+    }
+
+    // 3D Scene Object Containers
+    let worldGroup = new THREE.Group();
+    let themeDecorGroup = new THREE.Group();
+    let expressionGroup = new THREE.Group();
+    let effectsGroup = new THREE.Group();
+    let leftIslandTopMat, leftIslandRockMat, rightIslandTopMat, rightIslandRockMat;
+    let bridgeMat;
+    let bridgePlanks = [];
+    let interactiveTargets = [];
+    let animatedObjects = [];
+    let robotGroup = null;
+    let goalCrystal = null;
+
+    function getCurrentWorld() {
+      return WORLDS[gameState.worldIndex];
+    }
+
+    function getCurrentStage() {
+      return WORLDS[gameState.worldIndex].stages[gameState.stageIndex];
+    }
+
+    function isStageCompleted(wIdx, sIdx) {
+      return gameState.completedStages.has(`${wIdx}-${sIdx}`);
+    }
+
+    function isWorldCleared(wIdx) {
+      const world = WORLDS[wIdx];
+      return world.stages.every((_, sIdx) => isStageCompleted(wIdx, sIdx));
+    }
+
+    function isWorldUnlocked(wIdx) {
+      return true;
+    }
+
+    /**
+     * =========================================================================
+     * 4. PROCEDURAL CANVAS TEXTURES & 3D SPRITE BUILDERS
+     * =========================================================================
+     */
+    function createBlockTexture(text, bgHex, borderHex, textHex = '#ffffff', subTag = '') {
+      const canvas = document.createElement('canvas');
+      canvas.width = 256;
+      canvas.height = 256;
+      const ctx = canvas.getContext('2d');
+
+      ctx.fillStyle = bgHex;
+      ctx.fillRect(0, 0, 256, 256);
+
+      ctx.strokeStyle = borderHex;
+      ctx.lineWidth = 18;
+      ctx.strokeRect(12, 12, 232, 232);
+
+      const grad = ctx.createLinearGradient(0, 0, 0, 128);
+      grad.addColorStop(0, 'rgba(255,255,255,0.24)');
+      grad.addColorStop(1, 'rgba(255,255,255,0)');
+      ctx.fillStyle = grad;
+      ctx.fillRect(20, 20, 216, 108);
+
+      ctx.fillStyle = textHex;
+      ctx.textAlign = 'center';
+      ctx.textBaseline = 'middle';
+      ctx.shadowColor = 'rgba(0,0,0,0.38)';
+      ctx.shadowBlur = 8;
+      ctx.shadowOffsetY = 4;
+
+      const str = String(text);
+      const centerY = subTag ? 112 : 130;
+
+      if (str.length >= 13) {
+        const mid = Math.floor(str.length / 2);
+        let splitAt = str.indexOf(' ', mid);
+        if (splitAt === -1) splitAt = str.lastIndexOf(' ', mid);
+        if (splitAt !== -1) {
+          const line1 = str.slice(0, splitAt);
+          const line2 = str.slice(splitAt + 1);
+          ctx.font = '900 34px "Noto Sans TC", Arial, sans-serif';
+          ctx.fillText(line1, 128, centerY - 22);
+          ctx.fillText(line2, 128, centerY + 22);
+        } else {
+          ctx.font = '900 32px "Noto Sans TC", Arial, sans-serif';
+          ctx.fillText(str, 128, centerY);
+        }
+      } else {
+        const fontSize =
+          str.length >= 10 ? 38 :
+          str.length >= 7 ? 48 :
+          str.length >= 5 ? 62 :
+          str.length >= 3 ? 82 : 112;
+        ctx.font = `900 ${fontSize}px "Noto Sans TC", Arial, sans-serif`;
+        ctx.fillText(str, 128, centerY);
+      }
+
+      if (subTag) {
+        ctx.shadowBlur = 0;
+        ctx.fillStyle = 'rgba(0,0,0,0.42)';
+        ctx.fillRect(36, 182, 184, 38);
+        ctx.fillStyle = '#fde047';
+        ctx.font = 'bold 21px "Noto Sans TC", sans-serif';
+        ctx.fillText(subTag, 128, 202);
+      }
+
+      const tex = new THREE.CanvasTexture(canvas);
+      tex.anisotropy = 4;
+      return tex;
+    }
+
+    function createOperatorSprite(op, isDecoy = false) {
+      const canvas = document.createElement('canvas');
+      canvas.width = 192;
+      canvas.height = 192;
+      const ctx = canvas.getContext('2d');
+
+      const colors = {
+        '+': { fill: isDecoy ? '#f59e0b' : '#10b981', stroke: '#ecfdf5' },
+        '-': { fill: '#f43f5e', stroke: '#fff1f2' },
+        '×': { fill: '#8b5cf6', stroke: '#f5f3ff' },
+        '÷': { fill: '#0ea5e9', stroke: '#f0f9ff' }
+      };
+      const theme = colors[op] || { fill: '#3b82f6', stroke: '#ffffff' };
+
+      ctx.beginPath();
+      ctx.arc(96, 96, 78, 0, Math.PI * 2);
+      ctx.fillStyle = theme.fill;
+      ctx.fill();
+      ctx.lineWidth = 10;
+      ctx.strokeStyle = theme.stroke;
+      ctx.stroke();
+
+      ctx.fillStyle = '#ffffff';
+      ctx.font = '900 96px Arial, sans-serif';
+      ctx.textAlign = 'center';
+      ctx.textBaseline = 'middle';
+      ctx.fillText(op, 96, 100);
+
+      const tex = new THREE.CanvasTexture(canvas);
+      const mat = new THREE.SpriteMaterial({ map: tex, transparent: true });
+      const sprite = new THREE.Sprite(mat);
+      sprite.scale.set(1.35, 1.35, 1);
+      return sprite;
+    }
+
+    function createFloatingLabelSprite(text, bgColor = 'rgba(15,23,42,0.85)', textColor = '#fde047') {
+      const canvas = document.createElement('canvas');
+      canvas.width = 340;
+      canvas.height = 80;
+      const ctx = canvas.getContext('2d');
+
+      ctx.fillStyle = bgColor;
+      ctx.beginPath();
+      if (ctx.roundRect) {
+        ctx.roundRect(10, 10, 320, 60, 30);
+      } else {
+        ctx.rect(10, 10, 320, 60);
+      }
+      ctx.fill();
+      ctx.lineWidth = 4;
+      ctx.strokeStyle = textColor;
+      ctx.stroke();
+
+      ctx.fillStyle = textColor;
+      ctx.font = 'bold 26px "Noto Sans TC", sans-serif';
+      ctx.textAlign = 'center';
+      ctx.textBaseline = 'middle';
+      ctx.fillText(text, 170, 42);
+
+      const tex = new THREE.CanvasTexture(canvas);
+      const mat = new THREE.SpriteMaterial({ map: tex, transparent: true });
+      const sprite = new THREE.Sprite(mat);
+      sprite.scale.set(2.9, 0.7, 1);
+      return sprite;
+    }
+
+    /**
+     * =========================================================================
+     * 5. BUILD 3D BASE ENVIRONMENT & DYNAMIC 5-WORLD SCENERY
+     * =========================================================================
+     */
+    function buildBaseEnvironment() {
+      scene.add(worldGroup);
+      worldGroup.add(themeDecorGroup);
+      scene.add(expressionGroup);
+      scene.add(effectsGroup);
+
+      hemiLight = new THREE.HemisphereLight(0xe0f2fe, 0x3f6212, 0.95);
+      hemiLight.position.set(0, 25, 0);
+      scene.add(hemiLight);
+
+      dirLight = new THREE.DirectionalLight(0xfffbeb, 1.05);
+      dirLight.position.set(10, 18, 12);
+      dirLight.castShadow = true;
+      dirLight.shadow.mapSize.width = 1024;
+      dirLight.shadow.mapSize.height = 1024;
+      dirLight.shadow.camera.near = 1;
+      dirLight.shadow.camera.far = 45;
+      const d = 14;
+      dirLight.shadow.camera.left = -d;
+      dirLight.shadow.camera.right = d;
+      dirLight.shadow.camera.top = d;
+      dirLight.shadow.camera.bottom = -d;
+      scene.add(dirLight);
+
+      // Left Start Island
+      leftIslandRockMat = new THREE.MeshStandardMaterial({ color: 0x78716c, roughness: 0.85, flatShading: true });
+      leftIslandTopMat = new THREE.MeshStandardMaterial({ color: 0x4ade80, roughness: 0.65, flatShading: true });
+      const leftIsland = new THREE.Group();
+      leftIsland.position.set(-7.6, 0, 0);
+      const lRock = new THREE.Mesh(new THREE.ConeGeometry(2.38, 4.2, 7), leftIslandRockMat);
+      lRock.rotation.x = Math.PI;
+      lRock.position.y = -2.1;
+      lRock.castShadow = true;
+      const lTop = new THREE.Mesh(new THREE.CylinderGeometry(2.5, 2.4, 0.55, 8), leftIslandTopMat);
+      lTop.position.y = 0.25;
+      lTop.receiveShadow = true;
+      leftIsland.add(lRock, lTop);
+      worldGroup.add(leftIsland);
+
+      // Right Goal Island
+      rightIslandRockMat = new THREE.MeshStandardMaterial({ color: 0x78716c, roughness: 0.85, flatShading: true });
+      rightIslandTopMat = new THREE.MeshStandardMaterial({ color: 0x34d399, roughness: 0.65, flatShading: true });
+      const rightIsland = new THREE.Group();
+      rightIsland.position.set(7.6, 0, 0);
+      const rRock = new THREE.Mesh(new THREE.ConeGeometry(2.38, 4.2, 7), rightIslandRockMat);
+      rRock.rotation.x = Math.PI;
+      rRock.position.y = -2.1;
+      rRock.castShadow = true;
+      const rTop = new THREE.Mesh(new THREE.CylinderGeometry(2.5, 2.4, 0.55, 8), rightIslandTopMat);
+      rTop.position.y = 0.25;
+      rTop.receiveShadow = true;
+      rightIsland.add(rRock, rTop);
+      worldGroup.add(rightIsland);
+
+      // Explorer Robot on Left Island
+      robotGroup = new THREE.Group();
+      robotGroup.position.set(-7.2, 0.55, 0);
+
+      const bodyMat = new THREE.MeshStandardMaterial({ color: 0x3b82f6, roughness: 0.35 });
+      const whiteMat = new THREE.MeshStandardMaterial({ color: 0xf8fafc, roughness: 0.3 });
+      const visorMat = new THREE.MeshStandardMaterial({ color: 0x0f172a, roughness: 0.1 });
+      const goldMat = new THREE.MeshStandardMaterial({ color: 0xfacc15, emissive: 0xca8a04, emissiveIntensity: 0.4 });
+
+      const torso = new THREE.Mesh(new THREE.BoxGeometry(0.75, 0.85, 0.55), bodyMat);
+      torso.position.y = 0.7;
+      torso.castShadow = true;
+      robotGroup.add(torso);
+
+      const head = new THREE.Mesh(new THREE.BoxGeometry(0.7, 0.6, 0.6), whiteMat);
+      head.position.y = 1.48;
+      head.castShadow = true;
+      robotGroup.add(head);
+
+      const visor = new THREE.Mesh(new THREE.BoxGeometry(0.12, 0.25, 0.48), visorMat);
+      visor.position.set(0.32, 1.48, 0);
+      robotGroup.add(visor);
+
+      const antenna = new THREE.Mesh(new THREE.SphereGeometry(0.1, 8, 8), goldMat);
+      antenna.position.set(0, 1.9, 0);
+      robotGroup.add(antenna);
+
+      const gunBarrel = new THREE.Mesh(new THREE.CylinderGeometry(0.11, 0.14, 0.85, 8), goldMat);
+      gunBarrel.rotation.z = -Math.PI / 2;
+      gunBarrel.position.set(0.65, 0.85, 0.35);
+      robotGroup.add(gunBarrel);
+
+      worldGroup.add(robotGroup);
+      animatedObjects.push({ mesh: robotGroup, type: 'bob', baseY: 0.55, speed: 2.4, amp: 0.08, persistent: true });
+
+      // Goal Crystal on Right Island
+      const pedestal = new THREE.Mesh(
+        new THREE.CylinderGeometry(0.9, 1.15, 0.4, 8),
+        new THREE.MeshStandardMaterial({ color: 0xfef08a, roughness: 0.4 })
+      );
+      pedestal.position.set(7.4, 0.7, 0);
+      worldGroup.add(pedestal);
+
+      goalCrystal = new THREE.Mesh(
+        new THREE.OctahedronGeometry(0.75, 0),
+        new THREE.MeshStandardMaterial({
+          color: 0xf59e0b,
+          emissive: 0xd97706,
+          emissiveIntensity: 0.5,
+          roughness: 0.2
+        })
+      );
+      goalCrystal.position.set(7.4, 2.0, 0);
+      goalCrystal.castShadow = true;
+      worldGroup.add(goalCrystal);
+      animatedObjects.push({ mesh: goalCrystal, type: 'spinBob', baseY: 2.0, speed: 1.8, persistent: true });
+
+      // Energy Bridge Planks
+      bridgeMat = new THREE.MeshStandardMaterial({
+        color: 0x38bdf8,
+        emissive: 0x0284c7,
+        emissiveIntensity: 0.5,
+        transparent: true,
+        opacity: 0.9
+      });
+      for (let i = 0; i < 8; i++) {
+        const plank = new THREE.Mesh(new THREE.BoxGeometry(1.05, 0.22, 1.8), bridgeMat);
+        plank.position.set(-4.5 + i * 1.28, 0.45, 0);
+        plank.scale.set(0.01, 0.01, 0.01);
+        plank.visible = false;
+        worldGroup.add(plank);
+        bridgePlanks.push(plank);
+      }
+    }
+
+    function applyWorldTheme(theme) {
+      if (gameState.currentTheme === theme) return;
+      gameState.currentTheme = theme;
+
+      clearGroup(themeDecorGroup);
+      animatedObjects = animatedObjects.filter(a => a.persistent);
+
+      function addBgIsland(x, y, z, r, h, topCol, rockCol) {
+        const g = new THREE.Group();
+        g.position.set(x, y, z);
+        const rock = new THREE.Mesh(
+          new THREE.ConeGeometry(r * 0.95, h, 7),
+          new THREE.MeshStandardMaterial({ color: rockCol, roughness: 0.85, flatShading: true })
+        );
+        rock.rotation.x = Math.PI;
+        rock.position.y = -h / 2;
+        const top = new THREE.Mesh(
+          new THREE.CylinderGeometry(r, r * 0.96, 0.5, 8),
+          new THREE.MeshStandardMaterial({ color: topCol, roughness: 0.65, flatShading: true })
+        );
+        top.position.y = 0.22;
+        g.add(rock, top);
+        themeDecorGroup.add(g);
+        return g;
+      }
+
+      if (theme === 'rainbow') {
+        scene.background = new THREE.Color(0x7dd3fc);
+        scene.fog = new THREE.FogExp2(0xbae6fd, 0.015);
+        hemiLight.color.setHex(0xe0f2fe);
+        hemiLight.groundColor.setHex(0x4d7c0f);
+        dirLight.color.setHex(0xfffbeb);
+        dirLight.intensity = 1.05;
+
+        leftIslandTopMat.color.setHex(0x4ade80);
+        leftIslandRockMat.color.setHex(0x78716c);
+        rightIslandTopMat.color.setHex(0x34d399);
+        rightIslandRockMat.color.setHex(0x78716c);
+        bridgeMat.color.setHex(0x38bdf8);
+        bridgeMat.emissive.setHex(0x0284c7);
+
+        const rainbowColors = [0xef4444, 0xf97316, 0xfacc15, 0x22c55e, 0x3b82f6, 0xa855f7];
+        const rainbowGroup = new THREE.Group();
+        rainbowGroup.position.set(0, -1.5, -18);
+        rainbowColors.forEach((col, i) => {
+          const arcGeo = new THREE.TorusGeometry(13.5 - i * 0.52, 0.28, 8, 48, Math.PI);
+          const arcMat = new THREE.MeshBasicMaterial({ color: col, transparent: true, opacity: 0.82 });
+          const arcMesh = new THREE.Mesh(arcGeo, arcMat);
+          rainbowGroup.add(arcMesh);
+        });
+        themeDecorGroup.add(rainbowGroup);
+
+        const cloudMat = new THREE.MeshStandardMaterial({ color: 0xffffff, roughness: 0.9, flatShading: true });
+        for (let i = 0; i < 8; i++) {
+          const cloud = new THREE.Group();
+          for (let p = 0; p < 3; p++) {
+            const puff = new THREE.Mesh(new THREE.DodecahedronGeometry(0.95 + (p % 2) * 0.4, 0), cloudMat);
+            puff.position.set((p - 1) * 1.15, (p % 2) * 0.25, 0);
+            cloud.add(puff);
+          }
+          cloud.position.set(-18 + i * 5.2, 4.5 + (i % 3) * 1.6, -10 - (i % 4) * 2.5);
+          themeDecorGroup.add(cloud);
+          animatedObjects.push({ mesh: cloud, type: 'cloud', speed: 0.25 + (i % 3) * 0.1 });
+        }
+
+        addBgIsland(-11.5, -2.5, -11, 2.2, 4.4, 0x86efac, 0x78716c);
+        addBgIsland(12, 1.2, -13, 2.5, 5.0, 0x6ee7b7, 0x78716c);
+
+      } else if (theme === 'ocean') {
+        scene.background = new THREE.Color(0x0369a1);
+        scene.fog = new THREE.FogExp2(0x0284c7, 0.022);
+        hemiLight.color.setHex(0x7dd3fc);
+        hemiLight.groundColor.setHex(0x0f172a);
+        dirLight.color.setHex(0xbae6fd);
+        dirLight.intensity = 0.95;
+
+        leftIslandTopMat.color.setHex(0xfde047);
+        leftIslandRockMat.color.setHex(0x1e3a8a);
+        rightIslandTopMat.color.setHex(0xfacc15);
+        rightIslandRockMat.color.setHex(0x1e3a8a);
+        bridgeMat.color.setHex(0x22d3ee);
+        bridgeMat.emissive.setHex(0x0891b2);
+
+        const coralColors = [0xf43f5e, 0xfb7185, 0xc084fc, 0xfb923c];
+        [[-8.8, 0.6, -1.2], [-8.4, 0.6, 1.3], [8.6, 0.6, -1.1], [8.5, 0.6, 1.2]].forEach((pos, idx) => {
+          const coral = new THREE.Mesh(
+            new THREE.DodecahedronGeometry(0.45, 0),
+            new THREE.MeshStandardMaterial({ color: coralColors[idx % coralColors.length], roughness: 0.4, flatShading: true })
+          );
+          coral.position.set(...pos);
+          themeDecorGroup.add(coral);
+        });
+
+        const kelpMat = new THREE.MeshStandardMaterial({ color: 0x10b981, roughness: 0.5 });
+        [[-9.1, 1.4, 0.4], [9.0, 1.5, -0.3]].forEach((pos, idx) => {
+          const kelp = new THREE.Mesh(new THREE.CylinderGeometry(0.08, 0.14, 2.2, 6), kelpMat);
+          kelp.position.set(...pos);
+          themeDecorGroup.add(kelp);
+          animatedObjects.push({ mesh: kelp, type: 'sway', phase: idx * 1.5 });
+        });
+
+        const bubbleMat = new THREE.MeshPhysicalMaterial({
+          color: 0xe0f2fe,
+          transparent: true,
+          opacity: 0.45,
+          roughness: 0.1
+        });
+        for (let i = 0; i < 24; i++) {
+          const r = 0.14 + (i % 4) * 0.08;
+          const bubble = new THREE.Mesh(new THREE.SphereGeometry(r, 10, 10), bubbleMat);
+          bubble.position.set(
+            -14 + (i * 1.25) % 28,
+            -5 + (i * 1.7) % 14,
+            -8 + (i % 5) * 2.5
+          );
+          themeDecorGroup.add(bubble);
+          animatedObjects.push({ mesh: bubble, type: 'rise', speed: 0.6 + (i % 4) * 0.25, minY: -5, maxY: 11 });
+        }
+
+        addBgIsland(-12, -2.5, -12, 2.6, 5.0, 0x38bdf8, 0x1e3a8a);
+        addBgIsland(12.5, 0.5, -14, 3.0, 5.5, 0x2dd4bf, 0x1e3a8a);
+
+      } else if (theme === 'lava') {
+        scene.background = new THREE.Color(0x2a0808);
+        scene.fog = new THREE.FogExp2(0x450a0a, 0.02);
+        hemiLight.color.setHex(0xfdba74);
+        hemiLight.groundColor.setHex(0x7c2d12);
+        dirLight.color.setHex(0xfed7aa);
+        dirLight.intensity = 1.0;
+
+        leftIslandTopMat.color.setHex(0x44403c);
+        leftIslandRockMat.color.setHex(0x1c1917);
+        rightIslandTopMat.color.setHex(0x44403c);
+        rightIslandRockMat.color.setHex(0x1c1917);
+        bridgeMat.color.setHex(0xf97316);
+        bridgeMat.emissive.setHex(0xea580c);
+
+        const lavaSea = new THREE.Mesh(
+          new THREE.PlaneGeometry(120, 120),
+          new THREE.MeshBasicMaterial({ color: 0xea580c })
+        );
+        lavaSea.rotation.x = -Math.PI / 2;
+        lavaSea.position.y = -5.5;
+        themeDecorGroup.add(lavaSea);
+
+        const spireMat = new THREE.MeshStandardMaterial({ color: 0x1c1917, roughness: 0.9, flatShading: true });
+        [[-13, -1, -13, 3.2, 11], [14, -1, -14, 3.8, 13], [0, -2, -19, 4.5, 14]].forEach(([x, y, z, r, h]) => {
+          const spire = new THREE.Mesh(new THREE.ConeGeometry(r, h, 6), spireMat);
+          spire.position.set(x, y, z);
+          themeDecorGroup.add(spire);
+        });
+
+        const emberMat = new THREE.MeshBasicMaterial({ color: 0xfacc15 });
+        for (let i = 0; i < 26; i++) {
+          const ember = new THREE.Mesh(new THREE.OctahedronGeometry(0.12 + (i % 3) * 0.05, 0), emberMat);
+          ember.position.set(
+            -14 + (i * 1.3) % 28,
+            -4.5 + (i * 1.4) % 13,
+            -7 + (i % 5) * 2.2
+          );
+          themeDecorGroup.add(ember);
+          animatedObjects.push({ mesh: ember, type: 'rise', speed: 0.9 + (i % 4) * 0.35, minY: -4.8, maxY: 10 });
+        }
+
+      } else if (theme === 'space') {
+        scene.background = new THREE.Color(0x050816);
+        scene.fog = new THREE.FogExp2(0x090d24, 0.012);
+        hemiLight.color.setHex(0xc7d2fe);
+        hemiLight.groundColor.setHex(0x1e1b4b);
+        dirLight.color.setHex(0xe0e7ff);
+        dirLight.intensity = 1.15;
+
+        leftIslandTopMat.color.setHex(0x6366f1);
+        leftIslandRockMat.color.setHex(0x1e293b);
+        rightIslandTopMat.color.setHex(0x8b5cf6);
+        rightIslandRockMat.color.setHex(0x1e293b);
+        bridgeMat.color.setHex(0xc084fc);
+        bridgeMat.emissive.setHex(0x9333ea);
+
+        const starCount = 450;
+        const positions = new Float32Array(starCount * 3);
+        for (let i = 0; i < starCount; i++) {
+          positions[i * 3] = (Math.random() - 0.5) * 90;
+          positions[i * 3 + 1] = (Math.random() - 0.3) * 55;
+          positions[i * 3 + 2] = -10 - Math.random() * 45;
+        }
+        const starGeo = new THREE.BufferGeometry();
+        starGeo.setAttribute('position', new THREE.BufferAttribute(positions, 3));
+        const starMat = new THREE.PointsMaterial({ color: 0xfef08a, size: 0.28 });
+        const stars = new THREE.Points(starGeo, starMat);
+        themeDecorGroup.add(stars);
+
+        const planetGroup = new THREE.Group();
+        planetGroup.position.set(11.5, 6.2, -22);
+        planetGroup.rotation.z = 0.35;
+        planetGroup.rotation.x = 0.25;
+        const planetSphere = new THREE.Mesh(
+          new THREE.SphereGeometry(2.6, 20, 20),
+          new THREE.MeshStandardMaterial({ color: 0xf59e0b, roughness: 0.5 })
+        );
+        const planetRing = new THREE.Mesh(
+          new THREE.RingGeometry(3.3, 4.8, 32),
+          new THREE.MeshBasicMaterial({ color: 0xfde68a, side: THREE.DoubleSide, transparent: true, opacity: 0.7 })
+        );
+        planetRing.rotation.x = Math.PI / 2;
+        planetGroup.add(planetSphere, planetRing);
+        themeDecorGroup.add(planetGroup);
+        animatedObjects.push({ mesh: planetGroup, type: 'spinY', speed: 0.18 });
+
+        const astMat = new THREE.MeshStandardMaterial({ color: 0x475569, roughness: 0.85, flatShading: true });
+        [[-12, 3.5, -12, 1.2], [-10, -3.5, -10, 1.5], [13, -2.5, -13, 1.4]].forEach(([x, y, z, r], idx) => {
+          const ast = new THREE.Mesh(new THREE.DodecahedronGeometry(r, 0), astMat);
+          ast.position.set(x, y, z);
+          themeDecorGroup.add(ast);
+          animatedObjects.push({ mesh: ast, type: 'spinY', speed: 0.35 + idx * 0.15 });
+        });
+
+      } else if (theme === 'boss') {
+        scene.background = new THREE.Color(0x160c24);
+        scene.fog = new THREE.FogExp2(0x1e1035, 0.014);
+        hemiLight.color.setHex(0xfef08a);
+        hemiLight.groundColor.setHex(0x3b0764);
+        dirLight.color.setHex(0xfde68a);
+        dirLight.intensity = 1.2;
+
+        leftIslandTopMat.color.setHex(0xf59e0b);
+        leftIslandRockMat.color.setHex(0x1e1b4b);
+        rightIslandTopMat.color.setHex(0xd97706);
+        rightIslandRockMat.color.setHex(0x1e1b4b);
+        bridgeMat.color.setHex(0xfacc15);
+        bridgeMat.emissive.setHex(0xd97706);
+
+        const pillarMat = new THREE.MeshStandardMaterial({ color: 0x312e81, roughness: 0.5, metalness: 0.2 });
+        const trimMat = new THREE.MeshStandardMaterial({ color: 0xfacc15, roughness: 0.3, metalness: 0.6 });
+        [[-13, 0, -14], [-6.5, 1.5, -17], [6.5, 1.5, -17], [13, 0, -14]].forEach(([px, py, pz]) => {
+          const col = new THREE.Mesh(new THREE.CylinderGeometry(0.85, 1.0, 12, 8), pillarMat);
+          col.position.set(px, py, pz);
+          const cap = new THREE.Mesh(new THREE.BoxGeometry(2.3, 0.6, 2.3), trimMat);
+          cap.position.set(px, py + 6.1, pz);
+          themeDecorGroup.add(col, cap);
+        });
+
+        const outerHalo = new THREE.Mesh(
+          new THREE.TorusGeometry(6.8, 0.14, 8, 48),
+          new THREE.MeshBasicMaterial({ color: 0xfacc15, transparent: true, opacity: 0.55 })
+        );
+        outerHalo.position.set(0, 2.2, -11);
+        const innerHalo = new THREE.Mesh(
+          new THREE.TorusGeometry(4.9, 0.1, 8, 36),
+          new THREE.MeshBasicMaterial({ color: 0xf43f5e, transparent: true, opacity: 0.55 })
+        );
+        innerHalo.position.set(0, 2.2, -11);
+        themeDecorGroup.add(outerHalo, innerHalo);
+        animatedObjects.push({ mesh: outerHalo, type: 'spinZ', speed: 0.25 });
+        animatedObjects.push({ mesh: innerHalo, type: 'spinZ', speed: -0.4 });
+
+        const sparkMat = new THREE.MeshBasicMaterial({ color: 0xfde047 });
+        for (let i = 0; i < 28; i++) {
+          const spark = new THREE.Mesh(new THREE.OctahedronGeometry(0.11 + (i % 3) * 0.04, 0), sparkMat);
+          spark.position.set(
+            -14 + (i * 1.35) % 28,
+            -4 + (i * 1.5) % 14,
+            -8 + (i % 5) * 2.2
+          );
+          themeDecorGroup.add(spark);
+          animatedObjects.push({ mesh: spark, type: 'rise', speed: 0.75 + (i % 4) * 0.25, minY: -4.5, maxY: 10.5 });
+        }
+      }
+    }
+
+    /**
+     * =========================================================================
+     * 6. RENDER 3D EXPRESSION TOKENS & PARENTHESES DOMES
+     * =========================================================================
+     */
+    function clearGroup(group) {
+      while (group.children.length > 0) {
+        group.remove(group.children[0]);
+      }
+    }
+
+    function buildTreeFromBuilderTokens(flatTokens) {
+      const root = [];
+      const stack = [root];
+
+      flatTokens.forEach((tok) => {
+        if (tok.type === 'paren' && tok.value === '(') {
+          const newList = [];
+          stack[stack.length - 1].push({
+            type: 'group',
+            essential: true,
+            shieldType: 'normal',
+            unclosed: true,
+            items: newList
+          });
+          stack.push(newList);
+        } else if (tok.type === 'paren' && tok.value === ')') {
+          if (stack.length > 1) {
+            stack.pop();
+            const parentArr = stack[stack.length - 1];
+            const lastGrp = parentArr[parentArr.length - 1];
+            if (lastGrp && lastGrp.type === 'group') {
+              lastGrp.unclosed = false;
+            }
+          }
+        } else {
+          stack[stack.length - 1].push({ ...tok });
+        }
+      });
+
+      return root;
+    }
+
+    function flattenDisplaySlots(tokens) {
+      const slots = [];
+      const groupsMeta = [];
+
+      function traverse(list, pathPrefix) {
+        list.forEach((tok, idx) => {
+          const curPath = [...pathPrefix, idx];
+          if (tok.type === 'group') {
+            const startSlot = slots.length;
+            if (tok.items.length === 0) {
+              slots.push({
+                type: 'empty_paren',
+                path: curPath,
+                inGroup: tok
+              });
+            } else {
+              traverse(tok.items, curPath);
+            }
+            const endSlot = slots.length - 1;
+            groupsMeta.push({
+              group: tok,
+              topIdx: curPath[0],
+              startSlot,
+              endSlot
+            });
+          } else {
+            slots.push({
+              ...tok,
+              path: curPath,
+              inGroup: pathPrefix.length > 0 ? tok : null
+            });
+          }
+        });
+      }
+
+      traverse(tokens, []);
+      return { slots, groupsMeta };
+    }
+
+    function rebuildExpression3D() {
+      clearGroup(expressionGroup);
+      interactiveTargets = [];
+      animatedObjects = animatedObjects.filter(a => !a.isExpressionItem);
+
+      const stage = getCurrentStage();
+      const is24Mode = stage.mode === '24point';
+
+      if (is24Mode) {
+        const totalNums = stage.numbers.length;
+        stage.numbers.forEach((numVal, nIdx) => {
+          const isUsed = gameState.usedNumberIndices.has(nIdx);
+          const angle = ((nIdx - (totalNums - 1) / 2) * 0.72) + Math.PI * 0.85;
+          const radius = 1.85;
+          const rx = -7.5 + Math.cos(angle) * radius;
+          const rz = Math.sin(angle) * radius;
+          const baseY = isUsed ? 1.55 : 2.35;
+
+          const tex = createBlockTexture(
+            numVal,
+            isUsed ? '#334155' : '#d97706',
+            isUsed ? '#64748b' : '#fef08a',
+            isUsed ? '#94a3b8' : '#ffffff',
+            isUsed ? '已使用' : '點擊放入'
+          );
+          const stone = new THREE.Mesh(
+            new THREE.BoxGeometry(0.92, 0.92, 0.92),
+            new THREE.MeshStandardMaterial({
+              map: tex,
+              transparent: isUsed,
+              opacity: isUsed ? 0.42 : 1.0,
+              roughness: 0.3
+            })
+          );
+          stone.position.set(rx, baseY, rz);
+          stone.castShadow = true;
+          expressionGroup.add(stone);
+
+          if (!isUsed) {
+            stone.userData = {
+              kind: '24_num_3d',
+              numIndex: nIdx,
+              worldPos: new THREE.Vector3(rx, baseY, rz)
+            };
+            interactiveTargets.push(stone);
+            animatedObjects.push({
+              mesh: stone,
+              type: 'bob',
+              baseY,
+              speed: 2.3 + nIdx * 0.35,
+              amp: 0.14,
+              isExpressionItem: true
+            });
+          }
+        });
+
+        if (gameState.builderTokens.length === 0) {
+          const altarRing = new THREE.Mesh(
+            new THREE.TorusGeometry(1.6, 0.08, 8, 32),
+            new THREE.MeshBasicMaterial({ color: 0xfacc15 })
+          );
+          altarRing.rotation.x = Math.PI / 2;
+          altarRing.position.set(0, 0.65, 0);
+          const promptSprite = createFloatingLabelSprite('點選左側漂浮數字與下方符號湊出 24！', 'rgba(30,27,75,0.9)', '#fde047');
+          promptSprite.position.set(0, 2.2, 0);
+          expressionGroup.add(altarRing, promptSprite);
+          updateFormulaHUD();
+          return;
+        }
+      }
+
+      const displayTokens = is24Mode ? buildTreeFromBuilderTokens(gameState.builderTokens) : gameState.tokens;
+      const { slots, groupsMeta } = flattenDisplaySlots(displayTokens);
+      const count = slots.length;
+      const spacing = count >= 9 ? 1.25 : count >= 7 ? 1.52 : count >= 5 ? 1.85 : 2.25;
+      const startX = -((count - 1) * spacing) / 2;
+
+      slots.forEach((slot, idx) => {
+        const x = startX + idx * spacing;
+
+        if (slot.type === 'empty_paren') {
+          const placeholder = new THREE.Mesh(
+            new THREE.OctahedronGeometry(0.32, 0),
+            new THREE.MeshBasicMaterial({ color: 0x38bdf8, wireframe: true })
+          );
+          placeholder.position.set(x, 1.35, 0);
+          expressionGroup.add(placeholder);
+        } else if (slot.type === 'num') {
+          const isStepLocked = Boolean(slot.stepLocked);
+          const isFinalLocked = isStepLocked && !is24Mode && gameState.tokens.length === 1;
+          const displayLabel = isStepLocked && slot.exprLabel ? slot.exprLabel : slot.value;
+          const heightScale = isFinalLocked
+            ? 1.75
+            : Math.min(Math.max(0.85 + Math.log10(Math.abs(slot.value) + 1) * 0.85, 0.9), 2.4);
+          const isSplittableActive = !is24Mode && gameState.activeTool === 'split' && Array.isArray(slot.splitTo);
+          const isFactorMode = !is24Mode && gameState.activeTool === 'factor' && slot.path.length === 1;
+          const isFactorSelected = isFactorMode && gameState.factorSelectedIdx === slot.path[0];
+
+          const bgHex = is24Mode
+            ? '#b45309'
+            : isFinalLocked
+              ? '#4338ca'
+              : isStepLocked
+                ? '#0d9488'
+                : isFactorSelected
+                  ? '#ea580c'
+                  : isFactorMode
+                    ? '#b45309'
+                    : isSplittableActive
+                      ? '#7c3aed'
+                      : slot.decoy
+                        ? '#d97706'
+                        : '#2563eb';
+          const borderHex = is24Mode
+            ? '#fde047'
+            : isFinalLocked
+              ? '#fde047'
+              : isStepLocked
+                ? '#5eead4'
+                : isFactorSelected
+                  ? '#ffffff'
+                  : isFactorMode
+                    ? '#fde047'
+                    : isSplittableActive
+                      ? '#f5d0fe'
+                      : slot.decoy
+                        ? '#fef08a'
+                        : '#93c5fd';
+          const subTag = isFinalLocked
+            ? '🔐 請右側輸入答案'
+            : isStepLocked
+              ? '✓ 順序已鎖定'
+              : isFactorSelected
+                ? '🧲 已鎖定'
+                : isFactorMode
+                  ? '點擊選取'
+                  : isSplittableActive
+                    ? '可拆數'
+                    : slot.decoy
+                      ? '誘餌數'
+                      : '';
+
+          const tex = createBlockTexture(displayLabel, bgHex, borderHex, '#ffffff', subTag);
+          const mat = new THREE.MeshStandardMaterial({
+            map: tex,
+            roughness: 0.35,
+            metalness: 0.08
+          });
+          const blockWidth = isFinalLocked ? 1.65 : isStepLocked ? 1.38 : 1.12;
+          const geo = new THREE.BoxGeometry(blockWidth, heightScale, 1.12);
+          const cube = new THREE.Mesh(geo, mat);
+          cube.position.set(x, (isFactorSelected ? 0.85 : 0.6) + heightScale / 2, 0);
+          cube.castShadow = true;
+          cube.receiveShadow = true;
+
+          const ring = new THREE.Mesh(
+            new THREE.RingGeometry(0.6, 0.78, 16),
+            new THREE.MeshBasicMaterial({
+              color: is24Mode
+                ? 0xfacc15
+                : isFinalLocked
+                  ? 0xfde047
+                  : isStepLocked
+                    ? 0x2dd4bf
+                    : isFactorSelected
+                      ? 0xfde047
+                      : isFactorMode
+                        ? 0xf59e0b
+                        : isSplittableActive
+                          ? 0xe879f9
+                          : slot.decoy
+                            ? 0xfacc15
+                            : 0x38bdf8,
+              side: THREE.DoubleSide
+            })
+          );
+          ring.rotation.x = -Math.PI / 2;
+          ring.position.set(x, 0.52, 0);
+
+          expressionGroup.add(cube, ring);
+
+          if (isFactorSelected) {
+            const lockBadge = createFloatingLabelSprite(`🧲 請點另一個「${slot.value}」合併`, 'rgba(180,83,9,0.94)', '#fef08a');
+            lockBadge.position.set(x, 0.6 + heightScale + 0.9, 0);
+            expressionGroup.add(lockBadge);
+          }
+
+          if (!is24Mode && gameState.activeTool === 'split') {
+            cube.userData = {
+              kind: 'num_split',
+              path: slot.path,
+              token: slot,
+              worldPos: new THREE.Vector3(x, 1.4, 0)
+            };
+            interactiveTargets.push(cube);
+          } else if (isFactorMode) {
+            cube.userData = {
+              kind: 'num_factor',
+              path: slot.path,
+              token: slot,
+              worldPos: new THREE.Vector3(x, 1.4, 0)
+            };
+            interactiveTargets.push(cube);
+          }
+        } else if (slot.type === 'op') {
+          const opColors = {
+            '+': slot.decoy ? 0xf59e0b : 0x10b981,
+            '-': 0xf43f5e,
+            '×': 0x8b5cf6,
+            '÷': 0x0ea5e9
+          };
+          const gemColor = opColors[slot.op] || 0x38bdf8;
+
+          const gem = new THREE.Mesh(
+            new THREE.OctahedronGeometry(0.44, 0),
+            new THREE.MeshStandardMaterial({
+              color: gemColor,
+              emissive: gemColor,
+              emissiveIntensity: 0.45,
+              roughness: 0.2
+            })
+          );
+          gem.position.set(x, 1.35, 0);
+          gem.castShadow = true;
+
+          const sprite = createOperatorSprite(slot.op, slot.decoy);
+          sprite.position.set(x, 2.35, 0);
+
+          expressionGroup.add(gem, sprite);
+
+          if (!is24Mode) {
+            const hitMesh = new THREE.Mesh(
+              new THREE.SphereGeometry(0.88, 12, 12),
+              new THREE.MeshBasicMaterial({ visible: false })
+            );
+            hitMesh.position.set(x, 1.65, 0);
+            hitMesh.userData = {
+              kind: 'op',
+              path: slot.path,
+              op: slot.op,
+              worldPos: new THREE.Vector3(x, 1.5, 0)
+            };
+            expressionGroup.add(hitMesh);
+            interactiveTargets.push(hitMesh);
+          }
+
+          animatedObjects.push({
+            mesh: gem,
+            type: 'spinBob',
+            baseY: 1.35,
+            speed: 2.5,
+            isExpressionItem: true
+          });
+        }
+      });
+
+      groupsMeta.forEach((gm) => {
+        const leftX = startX + gm.startSlot * spacing;
+        const rightX = startX + gm.endSlot * spacing;
+        const centerX = (leftX + rightX) / 2;
+        const width = (rightX - leftX) + 1.55;
+
+        const shieldType = gm.group.shieldType || 'normal';
+        const domeColors = {
+          normal: 0x06b6d4,
+          twin: 0xa855f7,
+          mirror: 0xf43f5e
+        };
+        const domeColor = gm.group.unclosed ? 0xfacc15 : (domeColors[shieldType] || 0x06b6d4);
+
+        const domeGeo = new THREE.BoxGeometry(width, 2.85, 1.68);
+        const domeMat = new THREE.MeshPhysicalMaterial({
+          color: domeColor,
+          emissive: domeColor,
+          emissiveIntensity: 0.22,
+          transparent: true,
+          opacity: 0.24,
+          roughness: 0.15,
+          depthWrite: false
+        });
+        const domeMesh = new THREE.Mesh(domeGeo, domeMat);
+        domeMesh.position.set(centerX, 1.85, 0);
+
+        const edges = new THREE.EdgesGeometry(domeGeo);
+        const lineMat = new THREE.LineBasicMaterial({ color: 0xffffff, transparent: true, opacity: 0.75 });
+        const wire = new THREE.LineSegments(edges, lineMat);
+        domeMesh.add(wire);
+
+        const labelText = gm.group.unclosed
+          ? '( 等待右括號 )'
+          : ({
+              normal: '( 括號力場 )',
+              twin: '⚡ 雙子護盾 ( )',
+              mirror: '🔄 鏡像翻轉門 ( )'
+            }[shieldType]);
+        const badge = createFloatingLabelSprite(labelText, 'rgba(15,23,42,0.88)', '#67e8f9');
+        badge.position.set(centerX, 3.65, 0);
+
+        expressionGroup.add(domeMesh, badge);
+
+        if (!is24Mode && (gameState.activeTool === 'undome' || gameState.activeTool === 'flip')) {
+          const domeHit = new THREE.Mesh(
+            new THREE.BoxGeometry(width + 0.2, 3.1, 1.9),
+            new THREE.MeshBasicMaterial({ visible: false })
+          );
+          domeHit.position.set(centerX, 1.85, 0);
+          domeHit.userData = {
+            kind: 'dome',
+            topIdx: gm.topIdx,
+            group: gm.group,
+            worldPos: new THREE.Vector3(centerX, 1.85, 0)
+          };
+          expressionGroup.add(domeHit);
+          interactiveTargets.push(domeHit);
+        }
+      });
+
+      if (gameState.worldIndex === 0 && gameState.stageIndex === 0 && count > 1) {
+        const flowSprite = createFloatingLabelSprite('能量波方向 ➔ 由左而右', 'rgba(14,116,144,0.88)', '#fef08a');
+        flowSprite.position.set(0, 3.55, 0);
+        expressionGroup.add(flowSprite);
+      }
+
+      updateFormulaHUD();
+    }
+
+    /**
+     * =========================================================================
+     * 7. 3D VISUAL EFFECTS (LASER BEAMS & PARTICLE BURSTS)
+     * =========================================================================
+     */
+    function spawnLaserBeam(targetWorldPos, colorHex = 0x38bdf8) {
+      const startPos = new THREE.Vector3(
+        robotGroup ? robotGroup.position.x + 0.9 : -6.3,
+        robotGroup ? robotGroup.position.y + 0.85 : 1.4,
+        0.35
+      );
+      const dir = new THREE.Vector3().subVectors(targetWorldPos, startPos);
+      const dist = dir.length();
+      if (dist < 0.1) return;
+
+      const mid = new THREE.Vector3().addVectors(startPos, targetWorldPos).multiplyScalar(0.5);
+      const beamGeo = new THREE.CylinderGeometry(0.09, 0.09, dist, 8);
+      const beamMat = new THREE.MeshBasicMaterial({
+        color: colorHex,
+        transparent: true,
+        opacity: 0.95
+      });
+      const beam = new THREE.Mesh(beamGeo, beamMat);
+      beam.position.copy(mid);
+      beam.quaternion.setFromUnitVectors(new THREE.Vector3(0, 1, 0), dir.normalize());
+      effectsGroup.add(beam);
+
+      let life = 1.0;
+      const fadeInterval = setInterval(() => {
+        life -= 0.12;
+        if (life <= 0) {
+          clearInterval(fadeInterval);
+          effectsGroup.remove(beam);
+          beamGeo.dispose();
+          beamMat.dispose();
+        } else {
+          beamMat.opacity = life;
+          beam.scale.set(life, 1, life);
+        }
+      }, 24);
+    }
+
+    function spawnParticles(pos, colorHex = 0xfacc15, count = 18) {
+      const particles = [];
+      const geo = new THREE.OctahedronGeometry(0.14, 0);
+
+      for (let i = 0; i < count; i++) {
+        const mat = new THREE.MeshBasicMaterial({
+          color: colorHex,
+          transparent: true,
+          opacity: 1
+        });
+        const mesh = new THREE.Mesh(geo, mat);
+        mesh.position.copy(pos);
+        const angle = Math.random() * Math.PI * 2;
+        const speed = 0.06 + Math.random() * 0.14;
+        const vy = 0.08 + Math.random() * 0.16;
+        effectsGroup.add(mesh);
+        particles.push({
+          mesh,
+          mat,
+          vx: Math.cos(angle) * speed,
+          vy,
+          vz: Math.sin(angle) * speed
+        });
+      }
+
+      let life = 1.0;
+      const timer = setInterval(() => {
+        life -= 0.06;
+        if (life <= 0) {
+          clearInterval(timer);
+          particles.forEach((p) => {
+            effectsGroup.remove(p.mesh);
+            p.mat.dispose();
+          });
+          geo.dispose();
+        } else {
+          particles.forEach((p) => {
+            p.mesh.position.x += p.vx;
+            p.mesh.position.y += p.vy;
+            p.mesh.position.z += p.vz;
+            p.vy -= 0.012;
+            p.mesh.rotation.x += 0.15;
+            p.mesh.rotation.y += 0.15;
+            p.mat.opacity = life;
+          });
+        }
+      }, 25);
+    }
+
+    /**
+     * =========================================================================
+     * 8. WORLDS 1-4 EXPRESSION EVALUATION & SPECIAL TOOL HANDLERS
+     * =========================================================================
+     */
+    function cloneTokens(tokens) {
+      return tokens.map((t) => {
+        if (t.type === 'group') {
+          return {
+            ...t,
+            items: cloneTokens(t.items)
+          };
+        }
+        return { ...t };
+      });
+    }
+
+    function updateUndoButtonState() {
+      const undoBtn = document.getElementById('btn-undo');
+      if (!undoBtn) return;
+      if (gameState.isVictory || gameState.isAnimating) {
+        undoBtn.disabled = true;
+        return;
+      }
+      const stage = getCurrentStage();
+      if (stage.mode === '24point') {
+        undoBtn.disabled = gameState.builderTokens.length === 0;
+      } else {
+        undoBtn.disabled = gameState.history.length === 0 && gameState.factorSelectedIdx === null;
+      }
+    }
+
+    function pushHistory() {
+      gameState.history.push({
+        tokens: cloneTokens(gameState.tokens),
+        stepLogs: [...gameState.stepLogs],
+        calcStageActive: gameState.calcStageActive,
+        calcInput: gameState.calcInput,
+        domesRemaining: gameState.domesRemaining,
+        activeTool: gameState.activeTool
+      });
+      updateUndoButtonState();
+    }
+
+    function formatSymbolicFusion(leftTok, op, rightTok) {
+      const leftPart = leftTok.stepLocked && leftTok.exprLabel
+        ? `(${leftTok.exprLabel})`
+        : String(leftTok.value);
+      const rightPart = rightTok.stepLocked && rightTok.exprLabel
+        ? `(${rightTok.exprLabel})`
+        : String(rightTok.value);
+      return `${leftPart} ${op} ${rightPart}`;
+    }
+
+    function computeBinary(a, op, b) {
+      switch (op) {
+        case '+': return a + b;
+        case '-': return a - b;
+        case '×': return a * b;
+        case '÷': return b !== 0 ? Math.round((a / b) * 1000) / 1000 : NaN;
+        default: return NaN;
+      }
+    }
+
+    function handleOperatorClick(data) {
+      if (gameState.isAnimating || gameState.isVictory) return;
+
+      const path = data.path;
+      const insideGroup = path.length === 2 ? gameState.tokens[path[0]] : null;
+      const list = insideGroup ? insideGroup.items : gameState.tokens;
+      const opIdx = path[path.length - 1];
+      const opTok = list[opIdx];
+      if (!opTok || opTok.type !== 'op') return;
+
+      const leftTok = list[opIdx - 1];
+      const rightTok = list[opIdx + 1];
+      const tool = gameState.activeTool;
+
+      if (tool === 'dome') {
+        if (insideGroup) {
+          recordMisconception('PAREN_PRIORITY', '嘗試在已有括號內重複套用括號');
+          soundFX.playError();
+          showFeedback('已經在括號力場裡面囉！', '請點擊括號外面的運算符號來包覆需要優先計算的部分。');
+          return;
+        }
+        if (gameState.domesRemaining <= 0) {
+          recordMisconception('PAREN_PRIORITY', '括號力場罩配額已用完');
+          soundFX.playError();
+          showFeedback('括號力場罩已用完！', '本關只能使用有限數量的括號力場罩，若放錯位置可按「上一步」收回！');
+          return;
+        }
+        if (!leftTok || !rightTok || leftTok.type !== 'num' || rightTok.type !== 'num') {
+          recordMisconception('PAREN_PRIORITY', '括號力場放置位置不正確');
+          soundFX.playError();
+          showFeedback('無法在此處放置括號！', '請點擊兩個數字中間的運算符號（例如 20 − 5 中間的「−」）來包覆它們！');
+          return;
+        }
+
+        recordFirstAction();
+        pushHistory();
+        const newGroup = {
+          type: 'group',
+          essential: true,
+          shieldType: 'normal',
+          items: [leftTok, opTok, rightTok]
+        };
+        list.splice(opIdx - 1, 3, newGroup);
+        gameState.domesRemaining--;
+        if (gameState.domesRemaining <= 0) {
+          gameState.activeTool = 'laser';
+        }
+
+        hideFeedback();
+        soundFX.playMagic();
+        spawnLaserBeam(data.worldPos, 0x06b6d4);
+        spawnParticles(data.worldPos, 0x22d3ee, 20);
+        gameState.stepLogs.push(`結構調整（加上括號）：${formatTokensString(gameState.tokens)}`);
+        renderToolButtons();
+        rebuildExpression3D();
+        return;
+      }
+
+      if (tool === 'distribute') {
+        if (insideGroup || opTok.op !== '×') {
+          recordMisconception('STRUCTURE_STRATEGY', '分配律雙管光束未對準括號旁的乘號');
+          soundFX.playError();
+          showFeedback('請對括號旁邊的「×」發射雙管光束！', '分配律雙管光束必須點擊「括號外面的乘號 ×」，才能將乘數同時分配給括號內的兩個數字！');
+          return;
+        }
+
+        if (leftTok && leftTok.type === 'num' && rightTok && rightTok.type === 'group' && rightTok.items.length === 3) {
+          const [bTok, innerOp, cTok] = rightTok.items;
+          if (bTok.type === 'num' && cTok.type === 'num' && (innerOp.op === '+' || innerOp.op === '-')) {
+            recordFirstAction();
+            pushHistory();
+            const expanded = [
+              { type: 'num', value: leftTok.value },
+              { type: 'op', op: '×' },
+              { type: 'num', value: bTok.value },
+              { type: 'op', op: innerOp.op },
+              { type: 'num', value: leftTok.value },
+              { type: 'op', op: '×' },
+              { type: 'num', value: cTok.value }
+            ];
+            list.splice(opIdx - 1, 3, ...expanded);
+            gameState.activeTool = 'laser';
+
+            hideFeedback();
+            soundFX.playMagic();
+            spawnLaserBeam(data.worldPos, 0xa855f7);
+            spawnLaserBeam(new THREE.Vector3(data.worldPos.x + 1.4, data.worldPos.y, 0), 0xc084fc);
+            spawnParticles(data.worldPos, 0xd8b4fe, 24);
+            gameState.stepLogs.push(`結構調整（分配律展開）：${formatTokensString(gameState.tokens)}`);
+            renderToolButtons();
+            rebuildExpression3D();
+            return;
+          }
+        }
+
+        if (rightTok && rightTok.type === 'num' && leftTok && leftTok.type === 'group' && leftTok.items.length === 3) {
+          const [aTok, innerOp, bTok] = leftTok.items;
+          if (aTok.type === 'num' && bTok.type === 'num' && (innerOp.op === '+' || innerOp.op === '-')) {
+            recordFirstAction();
+            pushHistory();
+            const expanded = [
+              { type: 'num', value: aTok.value },
+              { type: 'op', op: '×' },
+              { type: 'num', value: rightTok.value },
+              { type: 'op', op: innerOp.op },
+              { type: 'num', value: bTok.value },
+              { type: 'op', op: '×' },
+              { type: 'num', value: rightTok.value }
+            ];
+            list.splice(opIdx - 1, 3, ...expanded);
+            gameState.activeTool = 'laser';
+
+            hideFeedback();
+            soundFX.playMagic();
+            spawnLaserBeam(data.worldPos, 0xa855f7);
+            spawnLaserBeam(new THREE.Vector3(data.worldPos.x - 1.4, data.worldPos.y, 0), 0xc084fc);
+            spawnParticles(data.worldPos, 0xd8b4fe, 24);
+            gameState.stepLogs.push(`結構調整（分配律展開）：${formatTokensString(gameState.tokens)}`);
+            renderToolButtons();
+            rebuildExpression3D();
+            return;
+          }
+        }
+
+        recordMisconception('STRUCTURE_STRATEGY', '對無括號的乘號發射分配律光束');
+        soundFX.playError();
+        showFeedback('這個乘號旁邊沒有可展開的括號！', '請點擊緊鄰「( a + b )」或「( a − b )」的乘號「×」來發射分配律雙管光束！');
+        return;
+      }
+
+      if (tool === 'factor') {
+        recordMisconception('STRUCTURE_STRATEGY', '使用公因數磁鐵時誤點運算符號而非公因數方塊');
+        soundFX.playError();
+        showFeedback(
+          '請直接點擊兩個相同的數字方塊！',
+          '使用【🧲 公因數合併磁鐵】時，請分別點擊兩組乘法中相同的數字方塊（例如兩個 35 或兩個 8）來進行磁力合併！'
+        );
+        return;
+      }
+
+      if (tool !== 'laser') {
+        soundFX.playError();
+        showFeedback('目前手持的是特殊道具！', '若要直接計算這個運算符號，請先切換回下方的【🔫 融合光束】喔！');
+        return;
+      }
+
+      if (!insideGroup && gameState.tokens.some(t => t.type === 'group')) {
+        const hasMirrorGroup = gameState.tokens.some(t => t.type === 'group' && t.shieldType === 'mirror');
+        recordMisconception(
+          hasMirrorGroup ? 'SIGN_FLIP_OMISSION' : 'PAREN_PRIORITY',
+          hasMirrorGroup ? '未先使用去括號變號器處理減號後的括號' : '忽略括號力場最高優先權，直接點擊括號外符號'
+        );
+        soundFX.playError();
+        spawnLaserBeam(data.worldPos, 0xf43f5e);
+        showFeedback(
+          '迷思警示：括號力場擁有最高優先權！',
+          '算式中有「( ) 括號力場罩」，必須先把括號裡面的算式計算完成（或先用對應道具處理括號），才能算括號外面的符號喔！'
+        );
+        return;
+      }
+
+      const stage = getCurrentStage();
+      if (stage.requireCleanDomes && gameState.tokens.some(t => t.type === 'group' && t.essential === false)) {
+        recordMisconception('PAREN_PRIORITY', '未先拆除不影響順序的多餘括號');
+        soundFX.playError();
+        spawnLaserBeam(data.worldPos, 0xf43f5e);
+        showFeedback(
+          '場上還有多餘的括號力場！',
+          '先切換下方的【✂️ 拆除多餘括號】，點擊不需要的括號將它移除，再進行計算喔！'
+        );
+        return;
+      }
+
+      const isAddSub = opTok.op === '+' || opTok.op === '-';
+      const hasMulDivInList = list.some(t => t.type === 'op' && (t.op === '×' || t.op === '÷'));
+
+      if (isAddSub && hasMulDivInList) {
+        soundFX.playError();
+        spawnLaserBeam(data.worldPos, 0xf43f5e);
+        const isDecoyTrap = (leftTok && leftTok.decoy) || opTok.decoy || (rightTok && rightTok.decoy);
+        if (isDecoyTrap) {
+          recordMisconception('DECOY_INTERFERENCE', `在乘除存在時誤點湊整誘餌 (${leftTok.value} ${opTok.op} ${rightTok.value})`);
+          showFeedback(
+            '中了「湊整數誘餌」陷阱！',
+            `雖然「${leftTok.value} ${opTok.op} ${rightTok.value}」合起來很整齊，但後面還有乘除法！四則運算必須堅持「先乘除、後加減」喔！`
+          );
+        } else {
+          recordMisconception('SAME_TIER_ORDER', `違反先乘除後加減，先點擊了 (${leftTok.value} ${opTok.op} ${rightTok.value})`);
+          showFeedback(
+            '運算順序錯誤：先乘除、後加減！',
+            '算式中同時出現加減法和乘除法時，必須先消除所有的「×」或「÷」，最後才能算「+」或「−」喔！'
+          );
+        }
+        return;
+      }
+
+      const firstSameTierIdx = list.findIndex((t) => {
+        if (t.type !== 'op') return false;
+        if (isAddSub) return t.op === '+' || t.op === '-';
+        return t.op === '×' || t.op === '÷';
+      });
+
+      if (firstSameTierIdx !== -1 && opIdx !== firstSameTierIdx) {
+        soundFX.playError();
+        spawnLaserBeam(data.worldPos, 0xf43f5e);
+        const isDecoyTrap = (leftTok && leftTok.decoy) || opTok.decoy || (rightTok && rightTok.decoy);
+        if (isDecoyTrap) {
+          recordMisconception('DECOY_INTERFERENCE', `跳過左側算式，誤點湊整誘餌 (${leftTok.value} ${opTok.op} ${rightTok.value})`);
+          showFeedback(
+            '中了「湊整數誘餌」陷阱！',
+            `雖然「${leftTok.value} ${opTok.op} ${rightTok.value}」很好算，但沒有括號時同級運算必須「由左而右」依序計算，不能跳過左邊的算式喔！`
+          );
+        } else if (isAddSub) {
+          recordMisconception('SAME_TIER_ORDER', `純加減同級運算未由左而右 (${leftTok.value} ${opTok.op} ${rightTok.value})`);
+          showFeedback(
+            '迷思警示：同級運算要「由左而右」！',
+            '加減法屬於同一等級，沒有「先加後減」！請從最左邊的加減符號開始依序往右消除。'
+          );
+        } else {
+          recordMisconception('SAME_TIER_ORDER', `純乘除同級運算未由左而右 (${leftTok.value} ${opTok.op} ${rightTok.value})`);
+          showFeedback(
+            '迷思警示：同級運算要「由左而右」！',
+            '乘除法屬於同一等級，沒有「先乘後除」！請從最左邊的乘除符號開始依序往右消除。'
+          );
+        }
+        return;
+      }
+
+      if (!leftTok || !rightTok || leftTok.type !== 'num' || rightTok.type !== 'num') {
+        recordMisconception('PAREN_PRIORITY', '相鄰括號尚未處理完成');
+        soundFX.playError();
+        showFeedback('請先處理相鄰的括號！', '這個運算符號旁邊還有括號力場，請先計算括號裡面的算式喔！');
+        return;
+      }
+
+      recordFirstAction();
+      pushHistory();
+      const resultVal = computeBinary(leftTok.value, opTok.op, rightTok.value);
+      const symbolicStep = formatSymbolicFusion(leftTok, opTok.op, rightTok);
+      list.splice(opIdx - 1, 3, {
+        type: 'num',
+        value: resultVal,
+        exprLabel: symbolicStep,
+        stepLocked: true
+      });
+
+      if (insideGroup && insideGroup.items.length === 1 && insideGroup.items[0].type === 'num') {
+        gameState.tokens.splice(path[0], 1, insideGroup.items[0]);
+      }
+
+      const calcStepNum = gameState.stepLogs.filter(s => s.startsWith('順序步驟')).length + 1;
+      gameState.stepLogs.push(`順序步驟 ${calcStepNum}：${symbolicStep}`);
+
+      hideFeedback();
+      soundFX.playLaser();
+      spawnLaserBeam(data.worldPos, 0x38bdf8);
+      setTimeout(() => {
+        soundFX.playFusion(gameState.history.length);
+        spawnParticles(data.worldPos, 0x38bdf8, 22);
+      }, 90);
+
+      rebuildExpression3D();
+      updateSideCalcPanel();
+      checkStageCompletion();
+    }
+
+    function handleDomeClick(data) {
+      if (gameState.isAnimating || gameState.isVictory) return;
+      const tool = gameState.activeTool;
+      const topIdx = data.topIdx;
+      const group = data.group;
+
+      if (tool === 'undome') {
+        if (group.essential) {
+          recordMisconception('PAREN_PRIORITY', '嘗試拆除會改變運算順序的必要括號');
+          soundFX.playError();
+          spawnLaserBeam(data.worldPos, 0xf43f5e);
+          showFeedback(
+            '這個括號是必要的，不能拆除！',
+            '這組括號裡面的加減法後面跟著乘除法（或前面有減號），如果拆掉會改變原本的運算順序喔！'
+          );
+          return;
+        }
+
+        recordFirstAction();
+        pushHistory();
+        const unwrapped = group.items.map(it => ({ ...it }));
+        gameState.tokens.splice(topIdx, 1, ...unwrapped);
+        gameState.activeTool = 'laser';
+
+        hideFeedback();
+        soundFX.playMagic();
+        spawnLaserBeam(data.worldPos, 0x10b981);
+        spawnParticles(data.worldPos, 0x34d399, 22);
+        gameState.stepLogs.push(`結構調整（拆除多餘括號）：${formatTokensString(gameState.tokens)}`);
+        renderToolButtons();
+        rebuildExpression3D();
+        updateSideCalcPanel();
+        return;
+      }
+
+      if (tool === 'flip') {
+        const prevTok = topIdx > 0 ? gameState.tokens[topIdx - 1] : null;
+        const isMinusBefore = prevTok && prevTok.type === 'op' && prevTok.op === '-';
+
+        recordFirstAction();
+        pushHistory();
+        const unwrapped = group.items.map((it) => {
+          if (it.type === 'op' && isMinusBefore) {
+            return { ...it, op: it.op === '+' ? '-' : it.op === '-' ? '+' : it.op };
+          }
+          return { ...it };
+        });
+        gameState.tokens.splice(topIdx, 1, ...unwrapped);
+        gameState.activeTool = 'laser';
+
+        hideFeedback();
+        soundFX.playMagic();
+        spawnLaserBeam(data.worldPos, 0xf43f5e);
+        spawnParticles(data.worldPos, 0xfb7185, 26);
+        gameState.stepLogs.push(`結構調整（去括號變號）：${formatTokensString(gameState.tokens)}`);
+        renderToolButtons();
+        rebuildExpression3D();
+        updateSideCalcPanel();
+      }
+    }
+
+    function handleNumberSplitClick(data) {
+      if (gameState.isAnimating || gameState.isVictory) return;
+      if (gameState.activeTool !== 'split') return;
+
+      const tok = data.token;
+      if (!Array.isArray(tok.splitTo) || tok.splitTo.length !== 3) {
+        recordMisconception('STRUCTURE_STRATEGY', `嘗試對無需拆解的數字 ${tok.value} 使用拆數雷射`);
+        soundFX.playError();
+        showFeedback(
+          '這個數字不需要拆解喔！',
+          '請點擊上方標示「可拆數」的數字（例如 99），將它拆成接近整百的 (100 − 1) 方便湊整計算！'
+        );
+        return;
+      }
+
+      recordFirstAction();
+      pushHistory();
+      const [n1, op, n2] = tok.splitTo;
+      const splitGroup = {
+        type: 'group',
+        essential: true,
+        shieldType: 'twin',
+        items: [
+          { type: 'num', value: n1 },
+          { type: 'op', op },
+          { type: 'num', value: n2 }
+        ]
+      };
+
+      const path = data.path;
+      if (path.length === 1) {
+        gameState.tokens.splice(path[0], 1, splitGroup);
+      } else if (path.length === 2) {
+        gameState.tokens[path[0]].items.splice(path[1], 1, splitGroup);
+      }
+
+      const stage = getCurrentStage();
+      gameState.activeTool = stage.tools.includes('distribute') ? 'distribute' : 'laser';
+
+      hideFeedback();
+      soundFX.playMagic();
+      spawnLaserBeam(data.worldPos, 0xd946ef);
+      spawnParticles(data.worldPos, 0xf0abfc, 24);
+      gameState.stepLogs.push(`結構調整（拆數湊整）：${formatTokensString(gameState.tokens)}`);
+      renderToolButtons();
+      rebuildExpression3D();
+      updateSideCalcPanel();
+    }
+
+    function handleNumberFactorClick(data) {
+      if (gameState.isAnimating || gameState.isVictory) return;
+      if (gameState.activeTool !== 'factor') return;
+
+      if (data.path.length !== 1) {
+        soundFX.playError();
+        showFeedback('括號內的數字不能直接合併喔！', '請點擊括號外面兩組乘法算式中的相同公因數方塊。');
+        return;
+      }
+
+      const list = gameState.tokens;
+      const clickedIdx = data.path[0];
+      const clickedTok = list[clickedIdx];
+      if (!clickedTok || clickedTok.type !== 'num') return;
+
+      const isPartOfMul = (idx) =>
+        (idx > 0 && list[idx - 1].type === 'op' && list[idx - 1].op === '×') ||
+        (idx + 1 < list.length && list[idx + 1].type === 'op' && list[idx + 1].op === '×');
+
+      if (!isPartOfMul(clickedIdx)) {
+        recordMisconception('STRUCTURE_STRATEGY', `公因數磁鐵誤點非乘法項數字 ${clickedTok.value}`);
+        soundFX.playError();
+        spawnLaserBeam(data.worldPos, 0xf43f5e);
+        showFeedback('這個數字不在乘法算式裡！', '公因數合併磁鐵只能用來合併兩組乘法中相同的乘數喔！');
+        return;
+      }
+
+      if (gameState.factorSelectedIdx === null) {
+        const hasPartner = list.some(
+          (tok, idx) => idx !== clickedIdx && tok.type === 'num' && tok.value === clickedTok.value && isPartOfMul(idx)
+        );
+
+        if (!hasPartner) {
+          recordMisconception('STRUCTURE_STRATEGY', `公因數磁鐵誤選非共有數字 ${clickedTok.value}`);
+          soundFX.playError();
+          spawnLaserBeam(data.worldPos, 0xf43f5e);
+          showFeedback(
+            `「${clickedTok.value}」不是兩邊共有的公因數！`,
+            `另一組乘法裡沒有「${clickedTok.value}」喔！請仔細觀察左右兩組乘法，找出兩邊「都出現的相同數字」並點擊它！`
+          );
+          return;
+        }
+
+        recordFirstAction();
+        gameState.factorSelectedIdx = clickedIdx;
+        hideFeedback();
+        soundFX.playMagic();
+        spawnLaserBeam(data.worldPos, 0xf59e0b);
+        spawnParticles(data.worldPos, 0xfde047, 18);
+        updateUndoButtonState();
+        rebuildExpression3D();
+        return;
+      }
+
+      const firstIdx = gameState.factorSelectedIdx;
+      const firstTok = list[firstIdx];
+
+      if (firstIdx === clickedIdx) {
+        gameState.factorSelectedIdx = null;
+        hideFeedback();
+        updateUndoButtonState();
+        rebuildExpression3D();
+        return;
+      }
+
+      if (!firstTok || firstTok.value !== clickedTok.value) {
+        recordMisconception('STRUCTURE_STRATEGY', `公因數磁鐵配對了兩個不同數字 (${firstTok ? firstTok.value : ''} 與 ${clickedTok.value})`);
+        soundFX.playError();
+        spawnLaserBeam(data.worldPos, 0xf43f5e);
+        showFeedback(
+          `兩個數字不相同（${firstTok ? firstTok.value : ''} 和 ${clickedTok.value}）！`,
+          `你已經先磁化了「${firstTok ? firstTok.value : ''}」，請去點擊另一組乘法中同樣是「${firstTok ? firstTok.value : ''}」的數字方塊才能合併喔！`
+        );
+        return;
+      }
+
+      const leftIdx = Math.min(firstIdx, clickedIdx);
+      const rightIdx = Math.max(firstIdx, clickedIdx);
+
+      let opIdx = -1;
+      for (let i = leftIdx + 1; i < rightIdx; i++) {
+        if (list[i].type === 'op' && (list[i].op === '+' || list[i].op === '-')) {
+          opIdx = i;
+          break;
+        }
+      }
+
+      if (opIdx >= 3 && opIdx + 3 < list.length && leftIdx >= opIdx - 3 && leftIdx <= opIdx - 1 && rightIdx >= opIdx + 1 && rightIdx <= opIdx + 3) {
+        const a = list[opIdx - 3];
+        const mul1 = list[opIdx - 2];
+        const b = list[opIdx - 1];
+        const opTok = list[opIdx];
+        const c = list[opIdx + 1];
+        const mul2 = list[opIdx + 2];
+        const d = list[opIdx + 3];
+
+        if (
+          a.type === 'num' && mul1.type === 'op' && mul1.op === '×' && b.type === 'num' &&
+          c.type === 'num' && mul2.type === 'op' && mul2.op === '×' && d.type === 'num'
+        ) {
+          let replacement = null;
+          if (a.value === c.value) {
+            replacement = [
+              { type: 'num', value: a.value },
+              { type: 'op', op: '×' },
+              {
+                type: 'group',
+                essential: true,
+                shieldType: 'normal',
+                items: [
+                  { type: 'num', value: b.value },
+                  { type: 'op', op: opTok.op },
+                  { type: 'num', value: d.value }
+                ]
+              }
+            ];
+          } else if (b.value === d.value) {
+            replacement = [
+              {
+                type: 'group',
+                essential: true,
+                shieldType: 'normal',
+                items: [
+                  { type: 'num', value: a.value },
+                  { type: 'op', op: opTok.op },
+                  { type: 'num', value: c.value }
+                ]
+              },
+              { type: 'op', op: '×' },
+              { type: 'num', value: b.value }
+            ];
+          } else if (b.value === c.value) {
+            replacement = [
+              { type: 'num', value: b.value },
+              { type: 'op', op: '×' },
+              {
+                type: 'group',
+                essential: true,
+                shieldType: 'normal',
+                items: [
+                  { type: 'num', value: a.value },
+                  { type: 'op', op: opTok.op },
+                  { type: 'num', value: d.value }
+                ]
+              }
+            ];
+          } else if (a.value === d.value) {
+            replacement = [
+              { type: 'num', value: a.value },
+              { type: 'op', op: '×' },
+              {
+                type: 'group',
+                essential: true,
+                shieldType: 'normal',
+                items: [
+                  { type: 'num', value: b.value },
+                  { type: 'op', op: opTok.op },
+                  { type: 'num', value: c.value }
+                ]
+              }
+            ];
+          }
+
+          if (replacement) {
+            pushHistory();
+            list.splice(opIdx - 3, 7, ...replacement);
+            gameState.factorSelectedIdx = null;
+            gameState.activeTool = 'laser';
+
+            hideFeedback();
+            soundFX.playMagic();
+            spawnLaserBeam(data.worldPos, 0xf59e0b);
+            spawnParticles(data.worldPos, 0xfde047, 28);
+            gameState.stepLogs.push(`結構調整（提出公因數）：${formatTokensString(gameState.tokens)}`);
+            renderToolButtons();
+            rebuildExpression3D();
+            updateSideCalcPanel();
+            return;
+          }
+        }
+      }
+
+      soundFX.playError();
+      gameState.factorSelectedIdx = null;
+      updateUndoButtonState();
+      rebuildExpression3D();
+      showFeedback('這兩個數字無法直接合併！', '請確認兩個相同數字分別位於加號或減號兩側的乘法算式中喔！');
+    }
+
+    function checkStageCompletion() {
+      if (gameState.tokens.length === 1 && gameState.tokens[0].type === 'num') {
+        enterCalculationStage();
+      }
+    }
+
+    function enterCalculationStage() {
+      if (gameState.calcStageActive || gameState.isVictory) return;
+      gameState.calcStageActive = true;
+      gameState.calcInput = '';
+      soundFX.playMagic();
+
+      const stage = getCurrentStage();
+      const finalExpr = gameState.tokens[0].exprLabel || formatTokensString(stage.tokens);
+      document.getElementById('hud-mission-text').textContent =
+        `✅ 運算順序確認完成！請在右側計算面板算出「${finalExpr}」的最終數值並輸入！`;
+      document.getElementById('hud-target-label').textContent = '階段 2/2 密碼解鎖';
+      document.getElementById('hud-target-value').textContent = '請右側輸入答案';
+
+      updateSideCalcPanel();
+      rebuildExpression3D();
+
+      setTimeout(() => {
+        const calcInputEl = document.getElementById('side-calc-input');
+        if (calcInputEl) calcInputEl.focus();
+      }, 60);
+    }
+
+    function flashCalcKeyVisual(keySelector) {
+      const el = document.querySelector(keySelector);
+      if (!el) return;
+      el.classList.add('ring-2', 'ring-amber-400', 'bg-amber-100', 'scale-95');
+      setTimeout(() => {
+        el.classList.remove('ring-2', 'ring-amber-400', 'bg-amber-100', 'scale-95');
+      }, 130);
+    }
+
+    function appendCalcDigit(digit) {
+      if (!gameState.calcStageActive || gameState.isVictory) return;
+      if (gameState.calcInput.length >= 6) return;
+      if (gameState.calcInput === '0') {
+        gameState.calcInput = digit;
+      } else {
+        gameState.calcInput += digit;
+      }
+      hideFeedback();
+      updateSideCalcPanel();
+      updateFormulaHUD();
+    }
+
+    function backspaceCalcDigit() {
+      if (!gameState.calcStageActive || gameState.isVictory) return;
+      gameState.calcInput = gameState.calcInput.slice(0, -1);
+      updateSideCalcPanel();
+      updateFormulaHUD();
+    }
+
+    function clearCalcDigit() {
+      if (!gameState.calcStageActive || gameState.isVictory) return;
+      gameState.calcInput = '';
+      updateSideCalcPanel();
+      updateFormulaHUD();
+    }
+
+    function submitCalcAnswer() {
+      if (!gameState.calcStageActive || gameState.isVictory || gameState.isAnimating) return;
+      const stage = getCurrentStage();
+      const raw = gameState.calcInput.trim();
+
+      if (raw === '') {
+        soundFX.playError();
+        showFeedback('請先輸入計算出的數值！', '利用右側數字鍵盤（或電腦鍵盤）輸入整題算式的最終計算結果，再按下解鎖按鈕喔！');
+        return;
+      }
+
+      const userVal = Number(raw);
+      const expectedVal = gameState.tokens.length === 1 ? gameState.tokens[0].value : stage.target;
+      const finalExpr = (gameState.tokens[0] && gameState.tokens[0].exprLabel) || formatTokensString(stage.tokens);
+
+      if (Math.abs(userVal - expectedVal) < 1e-6) {
+        hideFeedback();
+        document.getElementById('hud-formula-target').textContent = expectedVal;
+        document.getElementById('hud-target-label').textContent = '目標核心數值';
+        document.getElementById('hud-target-value').textContent = expectedVal;
+
+        const origStr = formatTokensString(stage.tokens);
+        const enrichedStage = {
+          ...stage,
+          lesson: `【完整算式與答案：${origStr} = ${expectedVal}】\n${stage.lesson}`
+        };
+        animateBridgeAndVictory(enrichedStage);
+      } else {
+        recordMisconception('CALC_EXECUTION', `在「${origStrOrExpr(stage)}」順序正確下，心算輸入 ${userVal}（正解 ${expectedVal}）`);
+        soundFX.playError();
+        const panel = document.getElementById('side-calc-inner');
+        panel.classList.remove('animate-shake');
+        void panel.offsetWidth;
+        panel.classList.add('animate-shake');
+
+        showFeedback(
+          `順序完全正確，但「${userVal}」不是正確數值喔！`,
+          `你的運算順序已經鎖定為「${finalExpr}」，請依照右側列出的順序步驟重新分段心算一次，再填入正確結果！`
+        );
+        gameState.calcInput = '';
+        updateSideCalcPanel();
+        updateFormulaHUD();
+      }
+    }
+
+    function origStrOrExpr(stage) {
+      return stage.tokens ? formatTokensString(stage.tokens) : stage.title;
+    }
+
+    function updateSideCalcPanel() {
+      const stage = getCurrentStage();
+      const panel = document.getElementById('side-calc-panel');
+      if (!panel) return;
+
+      if (stage.mode === '24point') {
+        panel.classList.add('hidden');
+        return;
+      }
+      panel.classList.remove('hidden');
+
+      const origFormula = stage.tokens ? formatTokensString(stage.tokens) : '';
+      document.getElementById('side-orig-formula').textContent = origFormula;
+
+      const stepCountEl = document.getElementById('side-step-count');
+      const stepListEl = document.getElementById('side-step-list');
+      stepListEl.innerHTML = '';
+
+      if (gameState.stepLogs.length === 0) {
+        stepCountEl.textContent = '進行中';
+        stepListEl.innerHTML = '<div class="text-slate-400 text-[11px]">請先在左側 3D 場景點擊結晶，確認運算先後順序...</div>';
+      } else {
+        stepCountEl.textContent = `已鎖定 ${gameState.stepLogs.length} 步`;
+        gameState.stepLogs.forEach((stepText) => {
+          const row = document.createElement('div');
+          row.className = 'flex items-center gap-1.5 text-slate-700 font-bold';
+          row.innerHTML = `<span class="text-emerald-600 shrink-0">✓</span><span class="font-mono text-[11px] sm:text-xs">${stepText}</span>`;
+          stepListEl.appendChild(row);
+        });
+      }
+
+      const pill1 = document.getElementById('stage-pill-1');
+      const pill2 = document.getElementById('stage-pill-2');
+      const lockedBox = document.getElementById('side-calc-locked');
+      const unlockedBox = document.getElementById('side-calc-unlocked');
+
+      if (!gameState.calcStageActive) {
+        pill1.className = 'px-2.5 py-1 rounded-full bg-indigo-600 text-white shadow-sm';
+        pill1.textContent = '① 3D 確認順序';
+        pill2.className = 'px-2.5 py-1 rounded-full bg-slate-200 text-slate-500';
+        pill2.textContent = '② 輸入最終數值';
+        lockedBox.classList.remove('hidden');
+        unlockedBox.classList.add('hidden');
+      } else {
+        pill1.className = 'px-2.5 py-1 rounded-full bg-emerald-100 text-emerald-800';
+        pill1.textContent = '✅ ① 順序已確認';
+        pill2.className = 'px-2.5 py-1 rounded-full bg-amber-500 text-slate-950 shadow-sm';
+        pill2.textContent = '② 輸入最終數值';
+        lockedBox.classList.add('hidden');
+        unlockedBox.classList.remove('hidden');
+
+        const finalExpr = (gameState.tokens[0] && gameState.tokens[0].exprLabel) || origFormula;
+        document.getElementById('side-final-expr').textContent = finalExpr;
+        const calcInputEl = document.getElementById('side-calc-input');
+        if (calcInputEl && calcInputEl.value !== gameState.calcInput) {
+          calcInputEl.value = gameState.calcInput;
+        }
+      }
+    }
+
+    /**
+     * =========================================================================
+     * 9. WORLD 5 BOSS STAGE: 24-POINT CHALLENGE ENGINE
+     * =========================================================================
+     */
+    function add24NumberToken(numIdx) {
+      if (gameState.isAnimating || gameState.isVictory) return;
+      const stage = getCurrentStage();
+      if (stage.mode !== '24point') return;
+      if (gameState.usedNumberIndices.has(numIdx)) return;
+
+      const last = gameState.builderTokens[gameState.builderTokens.length - 1];
+      if (last && (last.type === 'num' || (last.type === 'paren' && last.value === ')'))) {
+        soundFX.playError();
+        showFeedback('兩個數字中間需要運算符號！', '請先點選下方的「+、−、×、÷」運算符號，再放入下一個數字喔！');
+        return;
+      }
+
+      recordFirstAction();
+      gameState.usedNumberIndices.add(numIdx);
+      gameState.builderTokens.push({
+        type: 'num',
+        value: stage.numbers[numIdx],
+        numIndex: numIdx
+      });
+
+      hideFeedback();
+      soundFX.playLaser();
+      rebuildExpression3D();
+      renderToolButtons();
+      updateUndoButtonState();
+    }
+
+    function add24SymbolToken(sym) {
+      if (gameState.isAnimating || gameState.isVictory) return;
+      const stage = getCurrentStage();
+      if (stage.mode !== '24point') return;
+
+      recordFirstAction();
+      if (sym === '(' || sym === ')') {
+        gameState.builderTokens.push({ type: 'paren', value: sym });
+      } else {
+        gameState.builderTokens.push({ type: 'op', op: sym });
+      }
+
+      hideFeedback();
+      soundFX.playLaser();
+      rebuildExpression3D();
+      renderToolButtons();
+      updateUndoButtonState();
+    }
+
+    function backspace24Token() {
+      if (gameState.isAnimating || gameState.isVictory) return;
+      if (gameState.builderTokens.length === 0) return;
+
+      const removed = gameState.builderTokens.pop();
+      if (removed && removed.type === 'num' && removed.numIndex !== undefined) {
+        gameState.usedNumberIndices.delete(removed.numIndex);
+      }
+
+      hideFeedback();
+      rebuildExpression3D();
+      renderToolButtons();
+      updateUndoButtonState();
+    }
+
+    function clear24Tokens() {
+      if (gameState.isAnimating || gameState.isVictory) return;
+      gameState.builderTokens = [];
+      gameState.usedNumberIndices.clear();
+      hideFeedback();
+      rebuildExpression3D();
+      renderToolButtons();
+      updateUndoButtonState();
+    }
+
+    function evaluate24Tokens(tokens, requiredNumCount) {
+      if (gameState.usedNumberIndices.size !== requiredNumCount) {
+        return {
+          ok: false,
+          reason: `請把題目提供的 ${requiredNumCount} 個數字全部用上（目前只用了 ${gameState.usedNumberIndices.size} 個）！`
+        };
+      }
+
+      let balance = 0;
+      for (let i = 0; i < tokens.length; i++) {
+        const t = tokens[i];
+        const prev = i > 0 ? tokens[i - 1] : null;
+        if (t.type === 'paren' && t.value === '(') {
+          if (prev && (prev.type === 'num' || (prev.type === 'paren' && prev.value === ')'))) {
+            return { ok: false, reason: '左括號「(」前面需要放運算符號（例如 × 或 +）喔！' };
+          }
+          balance++;
+        } else if (t.type === 'paren' && t.value === ')') {
+          if (prev && prev.type === 'paren' && prev.value === '(') {
+            return { ok: false, reason: '括號裡面不能是空的喔！' };
+          }
+          if (prev && prev.type === 'op') {
+            return { ok: false, reason: '右括號「)」前面不能直接放運算符號！' };
+          }
+          balance--;
+          if (balance < 0) {
+            return { ok: false, reason: '右括號「)」多了一個，括號沒有成對配好喔！' };
+          }
+        }
+      }
+      if (balance !== 0) {
+        return { ok: false, reason: '還有左括號「(」沒有補上右括號「)」喔！' };
+      }
+
+      // Recursive descent arithmetic parser
+      let pos = 0;
+      function parseExpr() {
+        let left = parseTerm();
+        if (Number.isNaN(left)) return NaN;
+        while (pos < tokens.length && tokens[pos].type === 'op' && (tokens[pos].op === '+' || tokens[pos].op === '-')) {
+          const op = tokens[pos++].op;
+          const right = parseTerm();
+          if (Number.isNaN(right)) return NaN;
+          left = op === '+' ? left + right : left - right;
+        }
+        return left;
+      }
+
+      function parseTerm() {
+        let left = parseFactor();
+        if (Number.isNaN(left)) return NaN;
+        while (pos < tokens.length && tokens[pos].type === 'op' && (tokens[pos].op === '×' || tokens[pos].op === '÷')) {
+          const op = tokens[pos++].op;
+          const right = parseFactor();
+          if (Number.isNaN(right)) return NaN;
+          if (op === '÷') {
+            if (Math.abs(right) < 1e-9) return NaN;
+            left = left / right;
+          } else {
+            left = left * right;
+          }
+        }
+        return left;
+      }
+
+      function parseFactor() {
+        if (pos >= tokens.length) return NaN;
+        const tok = tokens[pos];
+        if (tok.type === 'num') {
+          pos++;
+          return tok.value;
+        }
+        if (tok.type === 'paren' && tok.value === '(') {
+          pos++;
+          const val = parseExpr();
+          if (pos >= tokens.length || tokens[pos].type !== 'paren' || tokens[pos].value !== ')') {
+            return NaN;
+          }
+          pos++;
+          return val;
+        }
+        return NaN;
+      }
+
+      const result = parseExpr();
+      if (Number.isNaN(result) || pos !== tokens.length) {
+        return { ok: false, reason: '算式結構還不完整，請檢查數字與加減乘除符號是否正確連接！' };
+      }
+      return { ok: true, value: Math.round(result * 10000) / 10000 };
+    }
+
+    function submit24Expression() {
+      if (gameState.isAnimating || gameState.isVictory) return;
+      const stage = getCurrentStage();
+      if (stage.mode !== '24point') return;
+
+      const evalRes = evaluate24Tokens(gameState.builderTokens, stage.numbers.length);
+      if (!evalRes.ok) {
+        recordMisconception('STRUCTURE_STRATEGY', `24點算式結構不完整：${evalRes.reason}`);
+        soundFX.playError();
+        showFeedback('算式還無法通過驗證！', evalRes.reason);
+        return;
+      }
+
+      const exprStr = gameState.builderTokens
+        .map(t => (t.type === 'op' ? t.op : t.value))
+        .join(' ');
+
+      if (Math.abs(evalRes.value - 24) < 1e-6) {
+        hideFeedback();
+        const enrichedStage = {
+          ...stage,
+          lesson: `【你的成功算式：${exprStr} = 24】\n${stage.lesson}`
+        };
+        animateBridgeAndVictory(enrichedStage);
+      } else {
+        recordMisconception('STRUCTURE_STRATEGY', `24點算式結果為 ${evalRes.value}（目標 24）`);
+        soundFX.playError();
+        showFeedback(
+          `目前算式結果等於 ${evalRes.value}，還不是 24 喔！`,
+          `算式「${exprStr} = ${evalRes.value}」，試著按「上一步」或「清除」，調整數字順序、運算符號或括號再挑戰一次！`
+        );
+      }
+    }
+
+    function show24Hint() {
+      const stage = getCurrentStage();
+      if (stage.mode !== '24point') return;
+      diagnosticsState.totalHints += 1;
+      ensureStageRecord(gameState.worldIndex, gameState.stageIndex).hints += 1;
+      soundFX.playMagic();
+      showFeedback('💡 24 點破關錦囊提示', stage.hint || `參考解法：${stage.sampleSolution}`);
+    }
+
+    /**
+     * =========================================================================
+     * 10. STAGE LOADER, HUD, BRIDGE VICTORY, LEVEL MAP & DIAGNOSTICS
+     * =========================================================================
+     */
+    function formatTokensString(tokens) {
+      if (!Array.isArray(tokens)) return '';
+      return tokens
+        .map((t) => {
+          if (t.type === 'group') {
+            return `(${formatTokensString(t.items)})`;
+          }
+          if (t.type === 'op') {
+            return t.op;
+          }
+          if (t.type === 'num') {
+            if (t.stepLocked && t.exprLabel) {
+              return tokens.length === 1 ? t.exprLabel : `(${t.exprLabel})`;
+            }
+            return String(t.value);
+          }
+          return '';
+        })
+        .join(' ');
+    }
+
+    function updateFormulaHUD() {
+      const stage = getCurrentStage();
+      const previewEl = document.getElementById('hud-formula-preview');
+      const targetEl = document.getElementById('hud-formula-target');
+      if (!previewEl || !targetEl) return;
+
+      if (stage.mode === '24point') {
+        if (gameState.builderTokens.length === 0) {
+          previewEl.textContent = '請點選數字與運算符號...';
+        } else {
+          previewEl.textContent = gameState.builderTokens
+            .map(t => (t.type === 'op' ? t.op : t.value))
+            .join(' ');
+        }
+        targetEl.textContent = '24';
+        return;
+      }
+
+      if (gameState.calcStageActive) {
+        const finalExpr = (gameState.tokens[0] && gameState.tokens[0].exprLabel) || formatTokensString(stage.tokens);
+        previewEl.textContent = finalExpr;
+        targetEl.textContent = gameState.calcInput !== '' ? gameState.calcInput : '?';
+      } else {
+        previewEl.textContent = formatTokensString(gameState.tokens);
+        targetEl.textContent = '?';
+      }
+    }
+
+    function showFeedback(title, body) {
+      const card = document.getElementById('feedback-card');
+      const inner = document.getElementById('feedback-inner');
+      document.getElementById('feedback-title').textContent = title;
+      document.getElementById('feedback-body').textContent = body;
+      card.classList.remove('hidden');
+      inner.classList.remove('animate-pop');
+      void inner.offsetWidth;
+      inner.classList.add('animate-pop');
+    }
+
+    function hideFeedback() {
+      const card = document.getElementById('feedback-card');
+      if (card) card.classList.add('hidden');
+    }
+
+    function renderToolButtons() {
+      const container = document.getElementById('tools-container');
+      if (!container) return;
+      container.innerHTML = '';
+
+      const stage = getCurrentStage();
+
+      if (stage.mode === '24point') {
+        // Number Cards
+        stage.numbers.forEach((numVal, nIdx) => {
+          const isUsed = gameState.usedNumberIndices.has(nIdx);
+          const btn = document.createElement('button');
+          btn.type = 'button';
+          btn.disabled = isUsed;
+          btn.className = isUsed
+            ? 'bg-slate-700/60 text-slate-400 border border-slate-600 font-black px-3 py-2 rounded-xl text-sm opacity-50 cursor-not-allowed'
+            : 'tool-btn bg-gradient-to-b from-amber-400 to-orange-500 hover:from-amber-300 hover:to-orange-400 text-slate-950 font-black px-3.5 py-2 rounded-xl text-sm sm:text-base shadow-md';
+          btn.textContent = numVal;
+          btn.addEventListener('click', () => add24NumberToken(nIdx));
+          container.appendChild(btn);
+        });
+
+        const divider = document.createElement('div');
+        divider.className = 'w-px h-6 bg-white/20 mx-0.5';
+        container.appendChild(divider);
+
+        // Operator & Parentheses Buttons
+        ['+', '-', '×', '÷', '(', ')'].forEach((sym) => {
+          const btn = document.createElement('button');
+          btn.type = 'button';
+          btn.className = 'tool-btn bg-indigo-600 hover:bg-indigo-500 text-white font-black px-3 py-2 rounded-xl text-sm sm:text-base shadow';
+          btn.textContent = sym;
+          btn.addEventListener('click', () => add24SymbolToken(sym));
+          container.appendChild(btn);
+        });
+
+        // Clear, Hint & Verify Buttons
+        const clearBtn = document.createElement('button');
+        clearBtn.type = 'button';
+        clearBtn.className = 'tool-btn bg-slate-700 hover:bg-slate-600 text-slate-200 font-bold px-2.5 py-2 rounded-xl text-xs sm:text-sm';
+        clearBtn.textContent = '清空';
+        clearBtn.addEventListener('click', clear24Tokens);
+        container.appendChild(clearBtn);
+
+        const hintBtn = document.createElement('button');
+        hintBtn.type = 'button';
+        hintBtn.className = 'tool-btn bg-amber-500/20 hover:bg-amber-500/30 border border-amber-400/50 text-amber-200 font-bold px-2.5 py-2 rounded-xl text-xs sm:text-sm';
+        hintBtn.textContent = '💡 提示';
+        hintBtn.addEventListener('click', show24Hint);
+        container.appendChild(hintBtn);
+
+        const submitBtn = document.createElement('button');
+        submitBtn.id = 'btn-submit-24';
+        submitBtn.type = 'button';
+        submitBtn.className = 'tool-btn bg-gradient-to-r from-emerald-500 to-teal-500 hover:from-emerald-400 hover:to-teal-400 text-white font-black px-3.5 py-2 rounded-xl text-xs sm:text-sm shadow-lg';
+        submitBtn.textContent = '🔥 發射驗證 (Enter)';
+        submitBtn.addEventListener('click', submit24Expression);
+        container.appendChild(submitBtn);
+        return;
+      }
+
+      // Worlds 1-4 Math-Gravity Gun Tools
+      const toolDefs = {
+        laser: { label: '🔫 融合光束', color: 'from-sky-500 to-blue-600' },
+        dome: { label: `🛡️ 括號力場罩 (${gameState.domesRemaining})`, color: 'from-cyan-500 to-teal-600' },
+        undome: { label: '✂️ 拆除多餘括號', color: 'from-emerald-500 to-green-600' },
+        flip: { label: '🔄 去括號變號器', color: 'from-rose-500 to-pink-600' },
+        distribute: { label: '⚡ 分配律雙管光束', color: 'from-purple-500 to-indigo-600' },
+        split: { label: '🪓 湊整拆數雷射', color: 'from-fuchsia-500 to-purple-600' },
+        factor: { label: '🧲 公因數合併磁鐵', color: 'from-amber-500 to-orange-600' }
+      };
+
+      (stage.tools || ['laser']).forEach((toolKey) => {
+        const def = toolDefs[toolKey];
+        if (!def) return;
+        const isActive = gameState.activeTool === toolKey;
+        const btn = document.createElement('button');
+        btn.type = 'button';
+        btn.className = isActive
+          ? `tool-btn tool-active bg-gradient-to-r ${def.color} text-white font-black px-3.5 py-2 rounded-xl text-xs sm:text-sm border-2 border-amber-300 shadow-lg`
+          : 'tool-btn bg-slate-800/90 hover:bg-slate-700 text-slate-200 font-bold px-3 py-2 rounded-xl text-xs sm:text-sm border border-white/15';
+        btn.textContent = def.label;
+        btn.addEventListener('click', () => {
+          if (gameState.isVictory || gameState.isAnimating) return;
+          gameState.activeTool = toolKey;
+          gameState.factorSelectedIdx = null;
+          hideFeedback();
+          renderToolButtons();
+          updateUndoButtonState();
+          rebuildExpression3D();
+        });
+        container.appendChild(btn);
+      });
+    }
+
+    function updateStageDotsHUD() {
+      const dotsEl = document.getElementById('hud-stage-dots');
+      if (!dotsEl) return;
+      dotsEl.innerHTML = '';
+      const world = getCurrentWorld();
+      world.stages.forEach((_, idx) => {
+        const done = isStageCompleted(gameState.worldIndex, idx);
+        const isCurrent = idx === gameState.stageIndex;
+        const dot = document.createElement('span');
+        dot.className = done
+          ? 'w-2.5 h-2.5 rounded-full bg-emerald-400 shadow-sm'
+          : isCurrent
+            ? 'w-2.5 h-2.5 rounded-full bg-amber-400 ring-2 ring-white/60'
+            : 'w-2 h-2 rounded-full bg-white/25';
+        dotsEl.appendChild(dot);
+      });
+    }
+
+    function loadStage(wIdx, sIdx) {
+      gameState.worldIndex = wIdx;
+      gameState.stageIndex = sIdx;
+      const world = getCurrentWorld();
+      const stage = getCurrentStage();
+
+      applyWorldTheme(world.theme);
+
+      gameState.tokens = stage.tokens ? cloneTokens(stage.tokens) : [];
+      gameState.stepLogs = [];
+      gameState.calcStageActive = false;
+      gameState.calcInput = '';
+      gameState.builderTokens = [];
+      gameState.usedNumberIndices.clear();
+      gameState.history = [];
+      gameState.activeTool = stage.defaultTool || 'laser';
+      gameState.factorSelectedIdx = null;
+      gameState.domesRemaining = stage.domeQuota || 0;
+      gameState.isAnimating = false;
+      gameState.isVictory = false;
+
+      // Reset bridge planks & robot
+      bridgePlanks.forEach((plank) => {
+        plank.visible = false;
+        plank.scale.set(0.01, 0.01, 0.01);
+      });
+      if (robotGroup) {
+        robotGroup.position.set(-7.2, 0.55, 0);
+      }
+
+      // Update Top HUD
+      document.getElementById('hud-world-tag').textContent = `${world.icon} ${world.name}（${world.sceneName}）`;
+      document.getElementById('hud-stage-badge').textContent = `第 ${sIdx + 1} / ${world.stages.length} 題`;
+      document.getElementById('hud-level-title').textContent = `${stage.id} ${stage.title}`;
+      document.getElementById('hud-mission-text').textContent = stage.mission;
+
+      if (stage.mode === '24point') {
+        document.getElementById('hud-target-label').textContent = '目標合成點數';
+        document.getElementById('hud-target-value').textContent = '24 點';
+      } else {
+        document.getElementById('hud-target-label').textContent = '運算核心狀態';
+        document.getElementById('hud-target-value').textContent = '階段 1/2 順序確認';
+      }
+
+      updateStageDotsHUD();
+      hideFeedback();
+      renderToolButtons();
+      updateUndoButtonState();
+      updateSideCalcPanel();
+      rebuildExpression3D();
+      startStageDiagnosticTimer(wIdx, sIdx);
+    }
+
+    function animateBridgeAndVictory(stageData) {
+      gameState.isAnimating = true;
+      const wIdx = gameState.worldIndex;
+      const sIdx = gameState.stageIndex;
+      const key = `${wIdx}-${sIdx}`;
+      const wasAlreadyCleared = gameState.completedStages.has(key);
+      gameState.completedStages.add(key);
+
+      const rec = ensureStageRecord(wIdx, sIdx);
+      if (!wasAlreadyCleared && !diagnosticsState.currentStageTimer.hadErrorThisRun) {
+        rec.clearedCleanly = true;
+      }
+
+      updateStageDotsHUD();
+      updateUndoButtonState();
+
+      // Animate bridge planks appearing one by one
+      bridgePlanks.forEach((plank, idx) => {
+        setTimeout(() => {
+          plank.visible = true;
+          plank.scale.set(1, 1, 1);
+          spawnParticles(plank.position, 0x38bdf8, 6);
+        }, idx * 55);
+      });
+
+      // Move robot across the bridge
+      const startX = -7.2;
+      const endX = 6.3;
+      const totalSteps = 26;
+      let step = 0;
+      const walkTimer = setInterval(() => {
+        step++;
+        const t = Math.min(1, step / totalSteps);
+        if (robotGroup) {
+          robotGroup.position.x = startX + (endX - startX) * t;
+          robotGroup.position.y = 0.55 + Math.abs(Math.sin(t * Math.PI * 5)) * 0.25;
+        }
+        if (step >= totalSteps) {
+          clearInterval(walkTimer);
+          gameState.isAnimating = false;
+          gameState.isVictory = true;
+          soundFX.playVictory();
+          if (goalCrystal) {
+            spawnParticles(goalCrystal.position, 0xfacc15, 36);
+          }
+
+          const worldCleared = isWorldCleared(wIdx);
+          const isLastStageInWorld = sIdx === WORLDS[wIdx].stages.length - 1;
+          const isFinalBoss = wIdx === WORLDS.length - 1 && isLastStageInWorld;
+
+          document.getElementById('victory-emoji').textContent = isFinalBoss ? '👑' : isLastStageInWorld ? '🎊' : '🏆';
+          document.getElementById('victory-badge').textContent = `${stageData.id} STAGE CLEAR`;
+          document.getElementById('victory-title').textContent = isFinalBoss
+            ? '終極算式大魔王擊破！'
+            : `${stageData.title} 通關成功！`;
+
+          const bannerEl = document.getElementById('victory-world-banner');
+          if (isLastStageInWorld && wIdx < WORLDS.length - 1) {
+            const nextWorld = WORLDS[wIdx + 1];
+            bannerEl.textContent = worldCleared
+              ? `🎊 ${WORLDS[wIdx].name} 5 題全數制霸！準備前往「${nextWorld.sceneName}」！`
+              : `✨ 已完成本大關壓軸題！點擊下方按鈕前往「${nextWorld.sceneName}」！`;
+            bannerEl.classList.remove('hidden');
+          } else if (isFinalBoss) {
+            bannerEl.textContent = '🎓 恭喜完成終極挑戰！點擊下方按鈕領取你的「四維度學習診斷書」！';
+            bannerEl.classList.remove('hidden');
+          } else {
+            bannerEl.classList.add('hidden');
+          }
+
+          document.getElementById('victory-lesson').textContent = stageData.lesson;
+
+          const nextBtn = document.getElementById('btn-victory-next');
+          if (isLastStageInWorld && wIdx < WORLDS.length - 1) {
+            nextBtn.textContent = `前往 ${WORLDS[wIdx + 1].sceneName} ➔ (空白鍵)`;
+          } else if (isFinalBoss) {
+            nextBtn.textContent = '📊 查看四維度學習診斷書 ➔ (空白鍵)';
+          } else {
+            nextBtn.textContent = '下一題 ➔ (空白鍵)';
+          }
+
+          document.getElementById('modal-victory').classList.remove('hidden');
+        }
+      }, 24);
+    }
+
+    function renderLevelMapModal() {
+      const container = document.getElementById('world-list-container');
+      if (!container) return;
+      container.innerHTML = '';
+
+      WORLDS.forEach((world, wIdx) => {
+        const clearedCount = world.stages.filter((_, sIdx) => isStageCompleted(wIdx, sIdx)).length;
+        const card = document.createElement('div');
+        card.className = 'bg-white rounded-2xl border border-slate-200 p-3.5 sm:p-4 shadow-sm';
+
+        const header = document.createElement('div');
+        header.className = 'flex flex-wrap items-center justify-between gap-2 mb-2.5';
+        header.innerHTML = `
+          <div>
+            <span class="inline-block ${world.badgeColor} font-black text-xs px-2.5 py-0.5 rounded-full mr-1.5">${world.icon} ${world.sceneName}</span>
+            <span class="font-black text-slate-900 text-sm sm:text-base">${world.name}</span>
+          </div>
+          <span class="text-xs font-black ${clearedCount === world.stages.length ? 'text-emerald-600' : 'text-slate-500'}">
+            完成進度：${clearedCount} / ${world.stages.length}
+          </span>
+        `;
+        card.appendChild(header);
+
+        const grid = document.createElement('div');
+        grid.className = 'grid grid-cols-1 sm:grid-cols-5 gap-2';
+        world.stages.forEach((stg, sIdx) => {
+          const done = isStageCompleted(wIdx, sIdx);
+          const isCurrent = wIdx === gameState.worldIndex && sIdx === gameState.stageIndex;
+          const btn = document.createElement('button');
+          btn.type = 'button';
+          btn.className = isCurrent
+            ? 'text-left p-2.5 rounded-xl border-2 border-indigo-500 bg-indigo-50 shadow-sm transition'
+            : done
+              ? 'text-left p-2.5 rounded-xl border border-emerald-300 bg-emerald-50/70 hover:bg-emerald-100/70 transition'
+              : 'text-left p-2.5 rounded-xl border border-slate-200 bg-slate-50 hover:bg-sky-50 hover:border-sky-300 transition';
+          btn.innerHTML = `
+            <div class="flex items-center justify-between text-[11px] font-black">
+              <span class="text-indigo-700">${stg.id}</span>
+              <span>${done ? '✅' : isCurrent ? '📍' : '▶'}</span>
+            </div>
+            <div class="text-xs font-bold text-slate-800 mt-0.5 line-clamp-1">${stg.title}</div>
+          `;
+          btn.addEventListener('click', () => {
+            document.getElementById('modal-levels').classList.add('hidden');
+            loadStage(wIdx, sIdx);
+          });
+          grid.appendChild(btn);
+        });
+
+        card.appendChild(grid);
+        container.appendChild(card);
+      });
+    }
+
+    function computeDiagnosticSummary() {
+      const dimSpecs = [
+        { name: '純加減順序', worldIndices: [0], totalStages: 5 },
+        { name: '先乘除後加減', worldIndices: [1], totalStages: 5 },
+        { name: '括號與變號', worldIndices: [2], totalStages: 5 },
+        { name: '分配律與湊整', worldIndices: [3, 4], totalStages: 10 }
+      ];
+
+      const dimensions = dimSpecs.map((spec) => {
+        let cleared = 0;
+        let errors = 0;
+        let undos = 0;
+        let hints = 0;
+
+        spec.worldIndices.forEach((wIdx) => {
+          WORLDS[wIdx].stages.forEach((_, sIdx) => {
+            if (isStageCompleted(wIdx, sIdx)) cleared += 1;
+            const rec = diagnosticsState.stageRecords[`${wIdx}-${sIdx}`];
+            if (rec) {
+              errors += rec.errors;
+              undos += rec.undos;
+              hints += rec.hints;
+            }
+          });
+        });
+
+        const attempted = cleared > 0 || errors > 0 || undos > 0 || hints > 0;
+        let score = 0;
+        let level = '尚未挑戰';
+        if (attempted) {
+          const baseScore = (cleared / spec.totalStages) * 100;
+          const penalty = (errors * 11) + (Math.max(0, undos - 2) * 3) + (hints * 5);
+          score = Math.min(100, Math.max(20, Math.round(baseScore - penalty + 12)));
+          level = score >= 90 ? '精熟大師' : score >= 75 ? '穩健熟練' : score >= 55 ? '發展中' : '需加強練習';
+        }
+
+        return {
+          name: spec.name,
+          cleared,
+          totalStages: spec.totalStages,
+          errors,
+          undos,
+          hints,
+          attempted,
+          score,
+          level
+        };
+      });
+
+      const attemptedDims = dimensions.filter(d => d.attempted);
+      const overallScore = attemptedDims.length > 0
+        ? Math.round(attemptedDims.reduce((sum, d) => sum + d.score, 0) / attemptedDims.length)
+        : 0;
+
+      const clearedCount = gameState.completedStages.size;
+      let cleanClearedCount = 0;
+      let allLatencies = [];
+      Object.entries(diagnosticsState.stageRecords).forEach(([k, rec]) => {
+        if (gameState.completedStages.has(k) && rec.clearedCleanly) {
+          cleanClearedCount += 1;
+        }
+        allLatencies.push(...rec.firstLatencies);
+      });
+
+      const firstTryRate = clearedCount > 0 ? Math.round((cleanClearedCount / clearedCount) * 100) : 0;
+      const totalErrors = Object.values(diagnosticsState.misconceptionCounts).reduce((a, b) => a + b, 0);
+      const avgLatency = allLatencies.length > 0
+        ? (allLatencies.reduce((a, b) => a + b, 0) / allLatencies.length).toFixed(1)
+        : '--';
+
+      let rankTitle = '🌱 運算見習生';
+      if (clearedCount >= 20 && overallScore >= 90) rankTitle = '👑 算式浮空城大宗師';
+      else if (clearedCount >= 12 && overallScore >= 80) rankTitle = '🏆 四則秩序守護者';
+      else if (clearedCount >= 5) rankTitle = '🚀 潛力運算探險家';
+
+      return {
+        dimensions,
+        overallScore,
+        clearedCount,
+        firstTryRate,
+        totalErrors,
+        avgLatency,
+        rankTitle
+      };
+    }
+
+    function buildFeedbackSummaryText(summary) {
+      const m = diagnosticsState.misconceptionCounts;
+      const dimText = summary.dimensions
+        .map(d => `${d.name}（${d.attempted ? `${d.score}分` : '未挑戰'}）`)
+        .join('、');
+
+      return [
+        `綜合稱號：${summary.rankTitle}`,
+        `已通關題數：${summary.clearedCount} / 25 題 ｜ 首次零失誤通關率：${summary.firstTryRate}%`,
+        `四大核心維度：${dimText}`,
+        `迷思觸發統計：同級順序錯置 ${m.SAME_TIER_ORDER} 次、湊整直覺干擾 ${m.DECOY_INTERFERENCE} 次、括號優先權模糊 ${m.PAREN_PRIORITY} 次、去括號變號遺漏 ${m.SIGN_FLIP_OMISSION} 次、結構拆解策略不足 ${m.STRUCTURE_STRATEGY} 次、數值心算粗心 ${m.CALC_EXECUTION} 次`
+      ].join('\n');
+    }
+
+    async function uploadDiagnosticsToGoogleSheet(summary) {
+      if (!GAS_WEB_APP_URL) return;
+      const endNow = new Date();
+      const startMs = sessionTracker.startTimeMs || endNow.getTime();
+      const elapsedSec = Math.max(1, Math.round((endNow.getTime() - startMs) / 1000));
+
+      const payload = {
+        'userid': sessionTracker.userid || '未命名冒險者',
+        'time start': sessionTracker.startTimeFormatted || formatDateTimeTW(new Date(startMs)),
+        'time end': formatDateTimeTW(endNow),
+        'time use': formatDurationText(elapsedSec),
+        'score': summary.overallScore,
+        'feedback': buildFeedbackSummaryText(summary)
+      };
+
+      try {
+        await fetch(GAS_WEB_APP_URL, {
+          method: 'POST',
+          headers: { 'Content-Type': 'text/plain;charset=utf-8' },
+          body: JSON.stringify(payload)
+        });
+        sessionTracker.hasUploaded = true;
+      } catch (err) {
+        console.warn('背景匯入 Google Sheet 發生連線異常：', err);
+      }
+    }
+
+    function renderRadarSVG(dimensions) {
+      const size = 250;
+      const cx = size / 2;
+      const cy = size / 2;
+      const maxR = 76;
+      const angles = [-Math.PI / 2, 0, Math.PI / 2, Math.PI];
+
+      let gridPolys = '';
+      [0.25, 0.5, 0.75, 1].forEach((ratio) => {
+        const pts = angles
+          .map(a => `${cx + Math.cos(a) * maxR * ratio},${cy + Math.sin(a) * maxR * ratio}`)
+          .join(' ');
+        gridPolys += `<polygon points="${pts}" fill="none" stroke="#cbd5e1" stroke-width="1" />`;
+      });
+
+      const axes = angles
+        .map(a => `<line x1="${cx}" y1="${cy}" x2="${cx + Math.cos(a) * maxR}" y2="${cy + Math.sin(a) * maxR}" stroke="#cbd5e1" stroke-width="1" />`)
+        .join('');
+
+      const dataPts = dimensions
+        .map((d, i) => {
+          const r = ((d.attempted ? d.score : 15) / 100) * maxR;
+          return `${cx + Math.cos(angles[i]) * r},${cy + Math.sin(angles[i]) * r}`;
+        })
+        .join(' ');
+
+      const dots = dimensions
+        .map((d, i) => {
+          const r = ((d.attempted ? d.score : 15) / 100) * maxR;
+          const x = cx + Math.cos(angles[i]) * r;
+          const y = cy + Math.sin(angles[i]) * r;
+          return `<circle cx="${x}" cy="${y}" r="4.5" fill="#4f46e5" stroke="#ffffff" stroke-width="1.5" />`;
+        })
+        .join('');
+
+      const labelOffsets = [
+        { x: cx, y: cy - maxR - 14, anchor: 'middle' },
+        { x: cx + maxR + 10, y: cy + 4, anchor: 'start' },
+        { x: cx, y: cy + maxR + 20, anchor: 'middle' },
+        { x: cx - maxR - 10, y: cy + 4, anchor: 'end' }
+      ];
+      const labels = dimensions
+        .map((d, i) => {
+          const pos = labelOffsets[i];
+          return `<text x="${pos.x}" y="${pos.y}" text-anchor="${pos.anchor}" font-size="11" font-weight="900" fill="#1e293b">${d.name}</text>`;
+        })
+        .join('');
+
+      return `
+        <svg width="${size}" height="${size}" viewBox="-35 -10 ${size + 70} ${size + 20}" class="overflow-visible">
+          ${gridPolys}
+          ${axes}
+          <polygon points="${dataPts}" fill="rgba(79, 70, 229, 0.25)" stroke="#4f46e5" stroke-width="2.5" />
+          ${dots}
+          ${labels}
+        </svg>
+      `;
+    }
+
+    function renderDiagnosticsModal() {
+      const summary = computeDiagnosticSummary();
+
+      // Silent auto-export to Google Sheet in the background
+      uploadDiagnosticsToGoogleSheet(summary);
+
+      document.getElementById('diag-player-name-tag').textContent = `🧑‍🚀 ${sessionTracker.userid}`;
+      document.getElementById('diag-rank-title').textContent = summary.rankTitle;
+      document.getElementById('diag-cleared-count').textContent = `${summary.clearedCount} / 25 題`;
+      document.getElementById('diag-first-try-rate').textContent = `${summary.firstTryRate}%`;
+      document.getElementById('diag-total-errors').textContent = `${summary.totalErrors} 次`;
+
+      // Dimension 1: Radar & Badges
+      document.getElementById('diag-radar-container').innerHTML = renderRadarSVG(summary.dimensions);
+      const badgesEl = document.getElementById('diag-dimension-badges');
+      badgesEl.innerHTML = '';
+      summary.dimensions.forEach((d) => {
+        const badge = document.createElement('div');
+        badge.className = 'bg-slate-50 border border-slate-200 rounded-xl p-2 flex items-center justify-between';
+        badge.innerHTML = `
+          <div>
+            <div class="font-black text-slate-800">${d.name}</div>
+            <div class="text-[10px] text-slate-500">通關 ${d.cleared}/${d.totalStages} 題</div>
+          </div>
+          <span class="font-black text-xs px-2 py-0.5 rounded-lg ${d.attempted ? 'bg-indigo-100 text-indigo-800' : 'bg-slate-200 text-slate-500'}">
+            ${d.attempted ? `${d.score} 分` : '未挑戰'}
+          </span>
+        `;
+        badgesEl.appendChild(badge);
+      });
+
+      // Dimension 2: Misconception Bars
+      const miscListEl = document.getElementById('diag-misconception-list');
+      miscListEl.innerHTML = '';
+      const maxMisc = Math.max(1, ...Object.values(diagnosticsState.misconceptionCounts));
+      Object.values(MISCONCEPTION_CATALOG).forEach((item) => {
+        const count = diagnosticsState.misconceptionCounts[item.code] || 0;
+        const pct = Math.min(100, Math.round((count / maxMisc) * 100));
+        const row = document.createElement('div');
+        row.innerHTML = `
+          <div class="flex items-center justify-between text-xs font-bold">
+            <span class="text-slate-800">${item.name}</span>
+            <span class="${count > 0 ? 'text-rose-600 font-black' : 'text-emerald-600'}">${count} 次</span>
+          </div>
+          <div class="w-full h-2 bg-slate-100 rounded-full overflow-hidden mt-1">
+            <div class="h-full ${count > 0 ? 'bg-rose-500' : 'bg-emerald-400'} rounded-full transition-all" style="width: ${count > 0 ? Math.max(12, pct) : 4}%"></div>
+          </div>
+        `;
+        miscListEl.appendChild(row);
+      });
+
+      // Dimension 3: Cognitive Load Metrics
+      document.getElementById('diag-latency-val').textContent = `${summary.avgLatency} 秒 / 題`;
+      document.getElementById('diag-undo-val').textContent = `上一步 ${diagnosticsState.totalUndos} 次 · 重設 ${diagnosticsState.totalResets} 次`;
+      document.getElementById('diag-hint-val').textContent = `使用提示 ${diagnosticsState.totalHints} 次`;
+
+      // Dimension 4: Personalized Prescription
+      const prescBody = document.getElementById('diag-prescription-body');
+      prescBody.innerHTML = '';
+      const triggered = Object.values(MISCONCEPTION_CATALOG)
+        .map(item => ({ ...item, count: diagnosticsState.misconceptionCounts[item.code] || 0 }))
+        .filter(item => item.count > 0)
+        .sort((a, b) => b.count - a.count);
+
+      if (triggered.length === 0) {
+        prescBody.innerHTML = `
+          <p class="font-bold text-emerald-900">
+            🌟 太棒了！你在本次冒險中沒有觸發任何運算迷思陷阱，展現了極佳的「同級由左而右」、「先乘除後加減」與「括號結構」掌控力！
+          </p>
+          <p class="text-slate-700">
+            建議持續挑戰第五大關「終極秩序神殿」的 4 數字 24 點題目，鍛鍊更多元的靈活拆解策略！
+          </p>
+        `;
+      } else {
+        triggered.slice(0, 3).forEach((item) => {
+          const p = document.createElement('div');
+          p.className = 'bg-white/80 border border-amber-200 rounded-xl p-2.5';
+          p.innerHTML = `
+            <div class="font-black text-rose-700">🎯 重點補強：【${item.name}】（觸發 ${item.count} 次）</div>
+            <p class="text-slate-700 mt-1">${item.prescription}</p>
+          `;
+          prescBody.appendChild(p);
+        });
+      }
+
+      document.getElementById('diag-copy-toast').classList.add('hidden');
+      document.getElementById('modal-diagnostics').classList.remove('hidden');
+    }
+
+    function copyDiagnosticsReport() {
+      const summary = computeDiagnosticSummary();
+      const text = `【算式浮空城：學習診斷摘要】\n冒險者：${sessionTracker.userid}\n綜合得分：${summary.overallScore} 分\n${buildFeedbackSummaryText(summary)}`;
+      if (navigator.clipboard && navigator.clipboard.writeText) {
+        navigator.clipboard.writeText(text).catch(() => {});
+      }
+      const toast = document.getElementById('diag-copy-toast');
+      if (toast) {
+        toast.textContent = '✅ 已將完整學習診斷報告複製到剪貼簿！';
+        toast.classList.remove('hidden');
+      }
+    }
+
+    function updateCameraPosition() {
+      if (!camera) return;
+      const x = camState.target.x + camState.distance * Math.sin(camState.azimuth) * Math.cos(camState.elevation);
+      const y = camState.target.y + camState.distance * Math.sin(camState.elevation);
+      const z = camState.target.z + camState.distance * Math.cos(camState.azimuth) * Math.cos(camState.elevation);
+      camera.position.set(x, y, z);
+      camera.lookAt(camState.target);
+    }
+
+    function resetCamera() {
+      camState.azimuth = 0;
+      camState.elevation = 0.4;
+      camState.distance = 15.5;
+      camState.target.set(0, 1.2, 0);
+      updateCameraPosition();
+    }
+
+    function handleSceneClick(clientX, clientY) {
+      if (!renderer || !camera || !raycaster) return;
+      const rect = renderer.domElement.getBoundingClientRect();
+      mouse.x = ((clientX - rect.left) / rect.width) * 2 - 1;
+      mouse.y = -((clientY - rect.top) / rect.height) * 2 + 1;
+
+      raycaster.setFromCamera(mouse, camera);
+      const hits = raycaster.intersectObjects(interactiveTargets, false);
+      if (hits.length === 0) return;
+
+      const data = hits[0].object.userData;
+      if (!data) return;
+
+      if (data.kind === 'op') {
+        handleOperatorClick(data);
+      } else if (data.kind === 'dome') {
+        handleDomeClick(data);
+      } else if (data.kind === 'num_split') {
+        handleNumberSplitClick(data);
+      } else if (data.kind === 'num_factor') {
+        handleNumberFactorClick(data);
+      } else if (data.kind === '24_num_3d') {
+        add24NumberToken(data.numIndex);
+      }
+    }
+
+    function setupControls() {
+      const dom = renderer.domElement;
+
+      dom.addEventListener('mousedown', (e) => {
+        camState.isDragging = true;
+        camState.dragMoved = false;
+        camState.startX = e.clientX;
+        camState.startY = e.clientY;
+        camState.prevX = e.clientX;
+        camState.prevY = e.clientY;
+      });
+
+      window.addEventListener('mousemove', (e) => {
+        if (!camState.isDragging) return;
+        const dx = e.clientX - camState.prevX;
+        const dy = e.clientY - camState.prevY;
+        if (Math.hypot(e.clientX - camState.startX, e.clientY - camState.startY) > 6) {
+          camState.dragMoved = true;
+        }
+        camState.azimuth -= dx * 0.007;
+        camState.elevation = Math.max(0.12, Math.min(1.25, camState.elevation + dy * 0.007));
+        camState.prevX = e.clientX;
+        camState.prevY = e.clientY;
+        updateCameraPosition();
+      });
+
+      window.addEventListener('mouseup', (e) => {
+        if (camState.isDragging && !camState.dragMoved) {
+          handleSceneClick(e.clientX, e.clientY);
+        }
+        camState.isDragging = false;
+      });
+
+      dom.addEventListener('wheel', (e) => {
+        e.preventDefault();
+        camState.distance = Math.max(8, Math.min(26, camState.distance + e.deltaY * 0.01));
+        updateCameraPosition();
+      }, { passive: false });
+
+      dom.addEventListener('touchstart', (e) => {
+        if (e.touches.length === 1) {
+          const t = e.touches[0];
+          camState.isDragging = true;
+          camState.dragMoved = false;
+          camState.startX = t.clientX;
+          camState.startY = t.clientY;
+          camState.prevX = t.clientX;
+          camState.prevY = t.clientY;
+        }
+      }, { passive: true });
+
+      dom.addEventListener('touchmove', (e) => {
+        if (!camState.isDragging || e.touches.length !== 1) return;
+        const t = e.touches[0];
+        const dx = t.clientX - camState.prevX;
+        const dy = t.clientY - camState.prevY;
+        if (Math.hypot(t.clientX - camState.startX, t.clientY - camState.startY) > 8) {
+          camState.dragMoved = true;
+        }
+        camState.azimuth -= dx * 0.008;
+        camState.elevation = Math.max(0.12, Math.min(1.25, camState.elevation + dy * 0.008));
+        camState.prevX = t.clientX;
+        camState.prevY = t.clientY;
+        updateCameraPosition();
+      }, { passive: true });
+
+      dom.addEventListener('touchend', (e) => {
+        if (camState.isDragging && !camState.dragMoved && e.changedTouches.length > 0) {
+          const t = e.changedTouches[0];
+          handleSceneClick(t.clientX, t.clientY);
+        }
+        camState.isDragging = false;
+      });
+
+      // Step 0: Player Name Entry Form & Preset Nickname Buttons
+      document.querySelectorAll('.preset-name-btn').forEach((btn) => {
+        btn.addEventListener('click', () => {
+          const inputEl = document.getElementById('input-player-name');
+          inputEl.value = btn.getAttribute('data-preset') || '';
+          document.getElementById('login-error-msg').classList.add('hidden');
+          inputEl.focus();
+        });
+      });
+
+      document.getElementById('form-player-login').addEventListener('submit', (e) => {
+        e.preventDefault();
+        const inputEl = document.getElementById('input-player-name');
+        const rawName = inputEl.value.trim();
+        if (!rawName) {
+          document.getElementById('login-error-msg').classList.remove('hidden');
+          inputEl.focus();
+          return;
+        }
+
+        soundFX.init();
+        const now = new Date();
+        sessionTracker.userid = rawName;
+        sessionTracker.startTimeMs = now.getTime();
+        sessionTracker.startTimeFormatted = formatDateTimeTW(now);
+        sessionTracker.hasUploaded = false;
+
+        document.getElementById('hud-player-badge').textContent = `🧑‍🚀 ${rawName}`;
+        document.getElementById('welcome-player-greeting').textContent = `👋 歡迎冒險者【${rawName}】！`;
+        document.getElementById('diag-player-name-tag').textContent = `🧑‍🚀 ${rawName}`;
+
+        document.getElementById('modal-login').classList.add('hidden');
+        document.getElementById('modal-welcome').classList.remove('hidden');
+      });
+
+      // UI Button Bindings
+      document.getElementById('btn-start-game').addEventListener('click', () => {
+        soundFX.init();
+        document.getElementById('modal-welcome').classList.add('hidden');
+        loadStage(0, 0);
+      });
+
+      document.getElementById('btn-welcome-select').addEventListener('click', () => {
+        soundFX.init();
+        document.getElementById('modal-welcome').classList.add('hidden');
+        renderLevelMapModal();
+        document.getElementById('modal-levels').classList.remove('hidden');
+      });
+
+      document.getElementById('btn-open-levels').addEventListener('click', () => {
+        renderLevelMapModal();
+        document.getElementById('modal-levels').classList.remove('hidden');
+      });
+      document.getElementById('btn-close-levels').addEventListener('click', () => {
+        document.getElementById('modal-levels').classList.add('hidden');
+      });
+
+      document.getElementById('btn-help').addEventListener('click', () => {
+        document.getElementById('modal-help').classList.remove('hidden');
+      });
+      document.getElementById('btn-close-help').addEventListener('click', () => {
+        document.getElementById('modal-help').classList.add('hidden');
+      });
+      document.getElementById('btn-help-ok').addEventListener('click', () => {
+        document.getElementById('modal-help').classList.add('hidden');
+      });
+
+      document.getElementById('btn-reset-cam').addEventListener('click', resetCamera);
+
+      document.getElementById('btn-sound').addEventListener('click', (e) => {
+        const muted = soundFX.toggleMute();
+        e.currentTarget.textContent = muted ? '🔇' : '🔊';
+      });
+
+      document.getElementById('btn-close-feedback').addEventListener('click', hideFeedback);
+
+      document.getElementById('btn-undo').addEventListener('click', () => {
+        if (gameState.isVictory || gameState.isAnimating) return;
+        if (getCurrentStage().mode === '24point') {
+          if (gameState.builderTokens.length > 0) {
+            diagnosticsState.totalUndos += 1;
+            ensureStageRecord(gameState.worldIndex, gameState.stageIndex).undos += 1;
+          }
+          backspace24Token();
+          return;
+        }
+        if (gameState.factorSelectedIdx !== null) {
+          diagnosticsState.totalUndos += 1;
+          ensureStageRecord(gameState.worldIndex, gameState.stageIndex).undos += 1;
+          gameState.factorSelectedIdx = null;
+          hideFeedback();
+          updateUndoButtonState();
+          rebuildExpression3D();
+          return;
+        }
+        if (gameState.history.length === 0) return;
+        diagnosticsState.totalUndos += 1;
+        ensureStageRecord(gameState.worldIndex, gameState.stageIndex).undos += 1;
+        const prev = gameState.history.pop();
+        gameState.tokens = prev.tokens;
+        gameState.stepLogs = prev.stepLogs ? [...prev.stepLogs] : [];
+        gameState.calcStageActive = Boolean(prev.calcStageActive);
+        gameState.calcInput = prev.calcInput || '';
+        gameState.domesRemaining = prev.domesRemaining;
+        gameState.activeTool = prev.activeTool || getCurrentStage().defaultTool || 'laser';
+        gameState.factorSelectedIdx = null;
+        updateUndoButtonState();
+        if (!gameState.calcStageActive && getCurrentStage().mode !== '24point') {
+          document.getElementById('hud-target-label').textContent = '運算核心狀態';
+          document.getElementById('hud-target-value').textContent = '階段 1/2 順序確認';
+          document.getElementById('hud-mission-text').textContent = getCurrentStage().mission;
+        }
+        hideFeedback();
+        renderToolButtons();
+        rebuildExpression3D();
+        updateSideCalcPanel();
+      });
+
+      document.getElementById('btn-reset-level').addEventListener('click', () => {
+        diagnosticsState.totalResets += 1;
+        ensureStageRecord(gameState.worldIndex, gameState.stageIndex).resets += 1;
+        loadStage(gameState.worldIndex, gameState.stageIndex);
+      });
+
+      document.getElementById('btn-victory-replay').addEventListener('click', () => {
+        diagnosticsState.totalResets += 1;
+        ensureStageRecord(gameState.worldIndex, gameState.stageIndex).resets += 1;
+        document.getElementById('modal-victory').classList.add('hidden');
+        loadStage(gameState.worldIndex, gameState.stageIndex);
+      });
+
+      document.getElementById('btn-victory-next').addEventListener('click', (e) => {
+        e.preventDefault();
+        e.stopPropagation();
+        document.getElementById('modal-victory').classList.add('hidden');
+        const wIdx = Number(gameState.worldIndex);
+        const sIdx = Number(gameState.stageIndex);
+
+        if (sIdx < WORLDS[wIdx].stages.length - 1) {
+          loadStage(wIdx, sIdx + 1);
+        } else if (wIdx < WORLDS.length - 1) {
+          loadStage(wIdx + 1, 0);
+        } else {
+          renderDiagnosticsModal();
+        }
+      });
+
+      // Diagnostic Report Modal Controls
+      document.getElementById('btn-map-diagnostics').addEventListener('click', () => {
+        document.getElementById('modal-levels').classList.add('hidden');
+        renderDiagnosticsModal();
+      });
+      document.getElementById('btn-close-diag').addEventListener('click', () => {
+        document.getElementById('modal-diagnostics').classList.add('hidden');
+      });
+      document.getElementById('btn-diag-back-game').addEventListener('click', () => {
+        document.getElementById('modal-diagnostics').classList.add('hidden');
+      });
+      document.getElementById('btn-copy-diag').addEventListener('click', copyDiagnosticsReport);
+      document.getElementById('btn-diag-restart-all').addEventListener('click', () => {
+        document.getElementById('modal-diagnostics').classList.add('hidden');
+        const now = new Date();
+        sessionTracker.startTimeMs = now.getTime();
+        sessionTracker.startTimeFormatted = formatDateTimeTW(now);
+        sessionTracker.hasUploaded = false;
+        gameState.completedStages.clear();
+        resetAllDiagnostics();
+        loadStage(0, 0);
+      });
+
+      // Stage 2 Side Panel Keypad & Keyboard Listeners
+      const sideCalcInputEl = document.getElementById('side-calc-input');
+      if (sideCalcInputEl) {
+        sideCalcInputEl.addEventListener('input', () => {
+          if (!gameState.calcStageActive || gameState.isVictory) {
+            sideCalcInputEl.value = '';
+            return;
+          }
+          const normalized = sideCalcInputEl.value
+            .replace(/[０-９]/g, (ch) => String.fromCharCode(ch.charCodeAt(0) - 0xFEE0))
+            .replace(/[^0-9]/g, '')
+            .slice(0, 6);
+          gameState.calcInput = normalized;
+          sideCalcInputEl.value = normalized;
+          hideFeedback();
+          updateFormulaHUD();
+        });
+      }
+
+      document.querySelectorAll('#side-keypad-grid .calc-key').forEach((btn) => {
+        btn.addEventListener('click', () => {
+          const key = btn.getAttribute('data-key');
+          if (key === 'back') backspaceCalcDigit();
+          else if (key === 'clear') clearCalcDigit();
+          else appendCalcDigit(key);
+          if (sideCalcInputEl) sideCalcInputEl.focus();
+        });
+      });
+
+      document.getElementById('btn-submit-calc').addEventListener('click', submitCalcAnswer);
+
+      window.addEventListener('keydown', (e) => {
+        // 通關視窗顯示時，允許直接按空白鍵（Space）前往下一題
+        const victoryModal = document.getElementById('modal-victory');
+        if (victoryModal && !victoryModal.classList.contains('hidden')) {
+          if ((e.code === 'Space' || e.key === ' ') && !e.repeat) {
+            e.preventDefault();
+            const nextBtn = document.getElementById('btn-victory-next');
+            if (nextBtn) nextBtn.click();
+          }
+          return;
+        }
+
+        const anyModalOpen = ['modal-login', 'modal-welcome', 'modal-levels', 'modal-help', 'modal-victory', 'modal-diagnostics']
+          .some(id => !document.getElementById(id).classList.contains('hidden'));
+        if (anyModalOpen) return;
+
+        // 第五大關（24 點魔王挑戰）：支援直接按 Enter 鍵觸發「🔥 發射驗證」
+        const currentStage = getCurrentStage();
+        if (currentStage && currentStage.mode === '24point') {
+          if ((e.key === 'Enter' || e.code === 'NumpadEnter') && !e.repeat) {
+            e.preventDefault();
+            if (!gameState.isVictory && !gameState.isAnimating) {
+              flashCalcKeyVisual('#btn-submit-24');
+              submit24Expression();
+            }
+          }
+          return;
+        }
+
+        if (!gameState.calcStageActive || gameState.isVictory) return;
+
+        let pressedDigit = null;
+        if (e.key >= '0' && e.key <= '9') {
+          pressedDigit = e.key;
+        } else if (e.key >= '０' && e.key <= '９') {
+          pressedDigit = String.fromCharCode(e.key.charCodeAt(0) - 0xFEE0);
+        } else if (e.code && /^Digit([0-9])$/.test(e.code)) {
+          pressedDigit = e.code.replace('Digit', '');
+        } else if (e.code && /^Numpad([0-9])$/.test(e.code)) {
+          pressedDigit = e.code.replace('Numpad', '');
+        }
+
+        if (pressedDigit !== null) {
+          e.preventDefault();
+          appendCalcDigit(pressedDigit);
+          flashCalcKeyVisual(`#side-keypad-grid .calc-key[data-key="${pressedDigit}"]`);
+          if (sideCalcInputEl && document.activeElement !== sideCalcInputEl) {
+            sideCalcInputEl.focus();
+          }
+        } else if (e.key === 'Backspace') {
+          e.preventDefault();
+          backspaceCalcDigit();
+          flashCalcKeyVisual('#side-keypad-grid .calc-key[data-key="back"]');
+        } else if (e.key === 'Escape' || e.key === 'Delete') {
+          e.preventDefault();
+          clearCalcDigit();
+          flashCalcKeyVisual('#side-keypad-grid .calc-key[data-key="clear"]');
+        } else if (e.key === 'Enter' || e.code === 'NumpadEnter') {
+          e.preventDefault();
+          flashCalcKeyVisual('#btn-submit-calc');
+          submitCalcAnswer();
+        }
+      });
+    }
+
+    /**
+     * =========================================================================
+     * 11. INITIALIZATION & ANIMATION LOOP
+     * =========================================================================
+     */
+    function initThree() {
+      const container = document.getElementById('canvas-container');
+      scene = new THREE.Scene();
+      scene.background = new THREE.Color(0x7dd3fc);
+      scene.fog = new THREE.FogExp2(0xbae6fd, 0.015);
+
+      camera = new THREE.PerspectiveCamera(46, container.clientWidth / container.clientHeight, 0.1, 140);
+      resetCamera();
+
+      renderer = new THREE.WebGLRenderer({ antialias: true, powerPreference: 'high-performance' });
+      renderer.setSize(container.clientWidth, container.clientHeight);
+      renderer.setPixelRatio(Math.min(window.devicePixelRatio, 2));
+      renderer.shadowMap.enabled = true;
+      renderer.shadowMap.type = THREE.PCFSoftShadowMap;
+      container.appendChild(renderer.domElement);
+
+      raycaster = new THREE.Raycaster();
+      mouse = new THREE.Vector2();
+
+      buildBaseEnvironment();
+      setupControls();
+      loadStage(0, 0);
+
+      window.addEventListener('resize', () => {
+        if (!container) return;
+        camera.aspect = container.clientWidth / container.clientHeight;
+        camera.updateProjectionMatrix();
+        renderer.setSize(container.clientWidth, container.clientHeight);
+      });
+    }
+
+    function animate() {
+      requestAnimationFrame(animate);
+      const elapsed = clock.getElapsedTime();
+
+      animatedObjects.forEach((item) => {
+        if (item.type === 'spinBob') {
+          item.mesh.rotation.y = elapsed * item.speed;
+          item.mesh.position.y = item.baseY + Math.sin(elapsed * 2.5) * 0.12;
+        } else if (item.type === 'bob') {
+          if (!gameState.isVictory) {
+            item.mesh.position.y = item.baseY + Math.sin(elapsed * item.speed) * item.amp;
+          }
+        } else if (item.type === 'cloud') {
+          item.mesh.position.x += item.speed * 0.012;
+          if (item.mesh.position.x > 22) item.mesh.position.x = -22;
+        } else if (item.type === 'rise') {
+          item.mesh.position.y += item.speed * 0.018;
+          if (item.mesh.position.y > item.maxY) {
+            item.mesh.position.y = item.minY;
+          }
+        } else if (item.type === 'sway') {
+          item.mesh.rotation.z = Math.sin(elapsed * 1.8 + item.phase) * 0.14;
+        } else if (item.type === 'spinY') {
+          item.mesh.rotation.y = elapsed * item.speed;
+        } else if (item.type === 'spinZ') {
+          item.mesh.rotation.z = elapsed * item.speed;
+        }
+      });
+
+      renderer.render(scene, camera);
+    }
+
+    window.onload = function () {
+      try {
+        initThree();
+        animate();
+      } catch (err) {
+        console.error('3D 初始化失敗:', err);
+      }
+    };
+  </script>
+</body>
+</html>
